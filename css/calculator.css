@@ -1734,3 +1734,55 @@ dialog::backdrop {
 :root[data-keyboard] .price-alert-full { display:none; }
 :root[data-keyboard] .price-alert-compact { display:block; }
 @media(prefers-reduced-motion:reduce) { .price-gate-icon { animation:none; } }
+
+/* Export confirmation reuses the app's outlined fields and modal surface. */
+#proposal-number-dialog {
+  max-width:440px;
+  scroll-padding:16px;
+}
+
+#proposal-number-form {
+  display:grid;
+  gap:18px;
+}
+
+#proposal-number-form .dialog-heading {
+  margin-bottom:0;
+}
+
+.proposal-number-combo {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+
+.proposal-dialog-prefix {
+  flex:0 1 auto;
+  display:block;
+  max-width:100%;
+  min-width:0;
+  color:var(--ink);
+  font-size:16px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+
+.proposal-number-combo .outlined-field {
+  flex:1 1 140px;
+  min-width:120px;
+  margin-top:4px;
+}
+
+.proposal-number-error {
+  margin:0;
+  color:var(--no, #ad2438);
+  font-size:13px;
+  line-height:1.4;
+}
+
+#proposal-number-ok {
+  min-height:48px;
+}

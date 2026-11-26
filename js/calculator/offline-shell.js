@@ -6,7 +6,7 @@
   const base = new URL("../../", source);
   function register() {
     // Initial online installation is optional; it never delays price checking.
-    navigator.serviceWorker.register(new URL("calculator-sw.js?v=v10-2835dae2f7c8", base).href,
+    navigator.serviceWorker.register(new URL("calculator-sw.js?v=v11-211cac318afb", base).href,
       {scope:base.pathname, updateViaCache:"none"}).catch(() => {});
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", register, {once:true});

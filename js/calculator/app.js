@@ -55,6 +55,7 @@ delete order.savedAt;
 order.proposal = newProposal();
 let preserveProposalDate = false;
 let pendingProposalExport = null;
+let pendingNumberIntent = null;
 let editing = null;
 let page = "calc";
 let noticeTimer;
@@ -167,9 +168,11 @@ function proposalNumber(source = order, preview = false) {
 }
 function renderProposalIdentity() {
   by("proposal-number-preview").textContent = proposalNumber(order, true);
+  const quote = order.proposal;
+  by("proposal-dialog-prefix").textContent = quote.prefix + "-" + quote.date.slice(5,7) + quote.date.slice(8,10) + "-";
 }
 function refreshDraftProposal() {
-  if (preserveProposalDate || order.proposal.date === localDate()) return false;
+  if (exportBusy || preserveProposalDate || order.proposal.date === localDate()) return false;
   order.id = null;
   delete order.savedAt;
   order.proposal = newProposal();
@@ -191,17 +194,72 @@ by("proposal-suffix").addEventListener("change", () => {
   by("proposal-suffix").value = order.proposal.suffix;
   renderProposalIdentity(); enhanceFields(); persist();
 });
-function requireProposalNumber() {
-  refreshDraftProposal();
-  if (order.proposal.suffix.trim()) return true;
-  go("order");
-  const control = by("proposal-suffix");
-  control.setCustomValidity("Укажите номер КП после даты.");
-  control.scrollIntoView({block:"center"});
-  control.focus({preventScroll:true});
-  control.reportValidity();
-  return false;
+const numberDialog = by("proposal-number-dialog");
+const numberControl = by("proposal-dialog-suffix");
+function clearProposalNumberError() {
+  numberControl.setCustomValidity("");
+  numberControl.removeAttribute("aria-invalid");
+  by("proposal-number-error").hidden = true;
+  by("proposal-number-error").textContent = "";
 }
+function cancelProposalNumber() {
+  pendingNumberIntent = null;
+  if (numberDialog.open) numberDialog.close();
+  clearProposalNumberError();
+}
+function requestProposalExport(format) {
+  if (window.PriceGate.blocked || !order.items.length || exportBusy || pendingNumberIntent || numberDialog.open) return;
+  refreshDraftProposal();
+  pendingNumberIntent = {format, source:order};
+  numberControl.value = cleanText(order.proposal.suffix, 24).trim();
+  clearProposalNumberError();
+  renderProposalIdentity();
+  enhanceFields();
+  numberDialog.showModal();
+  numberControl.focus({preventScroll:true});
+  numberControl.select();
+}
+by("proposal-number-close").addEventListener("click", cancelProposalNumber);
+numberDialog.addEventListener("cancel", event => {
+  event.preventDefault();
+  cancelProposalNumber();
+});
+numberDialog.addEventListener("close", () => {
+  // A queued close from an earlier opening must not cancel a reopened dialog.
+  if (!numberDialog.open) { pendingNumberIntent = null; clearProposalNumberError(); }
+});
+numberControl.addEventListener("input", clearProposalNumberError);
+by("proposal-number-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const intent = pendingNumberIntent;
+  if (!numberDialog.open || !intent || intent.source !== order || window.PriceGate.blocked || exportBusy || !order.items.length) {
+    cancelProposalNumber();
+    return;
+  }
+  const suffix = cleanText(numberControl.value, 24).trim();
+  if (!suffix) {
+    const message = "Укажите номер КП после даты.";
+    numberControl.setCustomValidity(message);
+    numberControl.setAttribute("aria-invalid", "true");
+    by("proposal-number-error").textContent = message;
+    by("proposal-number-error").hidden = false;
+    numberControl.focus({preventScroll:true});
+    numberControl.reportValidity();
+    return;
+  }
+  // Refresh today's identity first, retaining the temporary suffix typed here.
+  refreshDraftProposal();
+  order.proposal.suffix = suffix;
+  by("proposal-suffix").value = suffix;
+  by("proposal-suffix").setCustomValidity("");
+  renderProposalIdentity();
+  enhanceFields();
+  persist();
+  pendingNumberIntent = null;
+  numberDialog.close();
+  // Keep the original OK gesture for browser file/share APIs.
+  exportProposal(intent.format);
+});
 
 function priceStatus() {
   const snapshot = PriceData.current;
@@ -234,6 +292,7 @@ by("price-retry").addEventListener("click", checkPrices);
 function syncPriceGate() {
   const state = window.PriceGate.state;
   priceBusy = state.phase === "checking";
+  if (priceBusy) cancelProposalNumber();
   priceFailed = state.phase === "fallback";
   formulaWarning = priceFailed && state.reason === "formula";
   priceStatus();
@@ -310,6 +369,7 @@ document.querySelectorAll("[data-view],[data-go]").forEach(node => {
   node.addEventListener("click", () => go(node.dataset.view || node.dataset.go));
 });
 window.mobileBack = () => {
+  if (numberDialog.open) { cancelProposalNumber(); return true; }
   const preview = by("png-result");
   if (preview?.open) { preview.close(); return true; }
   if (window.DimensionInputs?.closeIfOpen()) return true;
@@ -670,9 +730,8 @@ function proposalHtml() {
 }
 const proposalCss = `*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#142133;font:13px/1.4 Arial,sans-serif}main{padding:28px 30px;max-width:800px;margin:auto}p{margin:3px 0}h1,h2{margin:0}h1{font-size:18px;line-height:1.35;overflow-wrap:anywhere}h2{font-size:14px;line-height:1.35}.brand-header{display:flex;align-items:center;justify-content:space-between;gap:28px;border-bottom:2px solid #008c45;padding-bottom:14px;margin-bottom:16px;break-inside:avoid}.brand-logo{display:block;object-fit:contain;width:170px;height:70px;flex:none}.brand-header.has-messengers{display:grid;grid-template-columns:minmax(0,1fr) 174px minmax(0,1fr);gap:18px}.brand-identity{width:170px;flex:none}.messenger-contact{width:174px;flex:none;text-align:center;align-self:center}.messenger-icons{display:flex;justify-content:center;align-items:center;gap:8px;margin-bottom:6px}.messenger-icons img{display:block;width:28px;height:28px;object-fit:contain}.messenger-phone{font-size:12px;font-weight:700;line-height:1.4;white-space:nowrap}.supplier{flex:1;min-width:0;text-align:right;font-size:12px;overflow-wrap:anywhere;white-space:pre-line}.supplier-name{font-size:17px;font-weight:700;line-height:1.3;margin-bottom:5px}.document-heading{display:flex;align-items:baseline;justify-content:space-between;gap:18px;margin:0 0 15px;break-inside:avoid}.document-heading h1{flex:1}.document-heading p{flex:none;color:#52606d;font-size:11px}.customer{margin:0 0 18px}.customer>div{display:flex;gap:10px;margin:3px 0}.customer dt{color:#52606d;flex:none;width:98px}.customer dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}.product{border-top:1px solid #bcc8ce;padding:13px 0 16px;break-inside:avoid}.product-heading{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:10px}.product-heading>span{flex:none;font-weight:700}.product-body{display:flex;align-items:flex-start;gap:20px}.picture{width:200px;min-width:200px;height:209px;position:relative}.picture>svg{display:block;width:180px;height:205px;fill:none;stroke:currentColor;transform:translate(calc(110px - var(--frame-center-x,90px)),calc(11.4px - var(--width-label-y,17px)))}.product-description{flex:1;min-width:0}.specifications{margin:0}.specifications>div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;border-bottom:1px solid #e1e6e9;padding:3px 0;font-size:12px;break-inside:avoid}.specifications dt{align-self:start;color:#52606d}.specifications dd{margin:0;overflow-wrap:anywhere}.item-price{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;margin-top:10px}.item-price-unit{font-size:12px;color:#52606d}.item-price>strong{font-size:17px;white-space:nowrap}.estimate-summary{display:flex;align-items:flex-start;justify-content:space-between;gap:25px;border-top:2px solid #008c45;padding-top:13px;margin-top:4px;break-inside:avoid}.quantities{font-size:12px;padding-top:4px}.quantities b{display:block;font-size:14px;margin:2px 0 9px}.sums{width:340px;max-width:65%;flex:none}.sums>div{display:flex;justify-content:space-between;gap:16px;padding:4px 0}.sums strong{white-space:nowrap}.sums .total{border-top:1px solid #aebdc6;margin-top:7px;padding-top:9px;font-size:17px;font-weight:700}.notes{white-space:pre-wrap;overflow-wrap:anywhere;margin:18px 0;font-size:12px}@page{size:A4;margin:12mm}@media print{main{padding:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.document-heading{break-after:avoid}.product-heading{break-after:avoid}}`;
 
-for (const format of ["png"]) by(format).addEventListener("click", () => {
-  if (!order.items.length || exportBusy) return;
-  if (!requireProposalNumber()) return;
+function exportProposal(format) {
+  if (window.PriceGate.blocked || !order.items.length || exportBusy || !order.proposal.suffix.trim()) return;
   const html = proposalHtml();
   if (!native) { notice("Не удалось открыть сохранение PNG. Обновите страницу."); return; }
   if (new Blob([html]).size > 1000000) { notice("Смета слишком большая для экспорта. Разделите заказ на части."); return; }
@@ -680,7 +739,8 @@ for (const format of ["png"]) by(format).addEventListener("click", () => {
   const snapshot = clone(order), requestId = crypto.randomUUID();
   pendingProposalExport = {snapshot,serialized:JSON.stringify(order),requestId};
   send({kind:"export",format,html,title:"КП " + proposalNumber(),requestId});
-});
+}
+for (const format of ["png"]) by(format).addEventListener("click", () => requestProposalExport(format));
 
 syncTheme();
 priceStatus();

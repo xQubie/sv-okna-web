@@ -2,22 +2,22 @@
 
 // Bump BUILD and offline-shell.js's worker URL whenever this snapshot changes.
 // Only the calculator's public shell is stored. Price and warehouse data never are.
-const BUILD = "v10-2835dae2f7c8";
+const BUILD = "v11-211cac318afb";
 const BASE = new URL("./", self.location.href);
 const CACHE_PREFIX = "svokna-calculator-public-shell:" + encodeURIComponent(BASE.pathname) + ":";
 const CACHE_NAME = CACHE_PREFIX + BUILD;
 const SHELL_URL = new URL("calculator.html", BASE).href;
 const CALCULATOR_URL = new URL("calculator", BASE).href;
 const ASSETS = [
-  "css/app.css?v=46", "css/calculator.css?v=7", "js/theme.js?v=45",
+  "css/app.css?v=46", "css/calculator.css?v=11", "js/theme.js?v=45",
   "js/calculator/prices.js?v=8", "js/calculator/price-data.js?v=8",
   "js/calculator/colors.js", "js/calculator/engine.js?v=8", "js/calculator/ui.js?v=8",
   "js/calculator/dimension-inputs.js", "js/calculator/brand-assets.js",
   "js/calculator/messenger-assets.js", "js/calculator/proposal-drawing.js?v=10",
   "js/calculator/messenger-png-assets.js?v=3", "js/calculator/proposal-canvas.js?v=10",
-  "js/calculator/export-png.js?v=4", "js/calculator/price-gate.js?v=6",
-  "js/calculator/browser-adapter.js?v=5", "js/calculator/app.js?v=10",
-  "js/calculator/offline-shell.js?v=10", "img/bg_windows.jpg", "img/favicon.png",
+  "js/calculator/export-png.js?v=4", "js/calculator/price-gate.js?v=11",
+  "js/calculator/browser-adapter.js?v=5", "js/calculator/app.js?v=11",
+  "js/calculator/offline-shell.js?v=11", "img/bg_windows.jpg", "img/favicon.png",
   "img/apple-touch-icon.png", "img/icon-192.png", "img/icon-512.png", "manifest.webmanifest"
 ].map(path => new URL(path, BASE).href);
 const PUBLIC_URLS = new Set(ASSETS);

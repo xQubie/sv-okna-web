@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css?v=46">
-<link rel="stylesheet" href="css/calculator.css?v=7">
+<link rel="stylesheet" href="css/calculator.css?v=11">
 <script src="js/theme.js?v=45"></script>
 <script id="telegram-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
 </head>
@@ -99,6 +99,17 @@
 </main>
 <nav class="bottom-nav" aria-label="Разделы"><button data-view="calc" aria-current="page"><span class="nav-icon"><svg><use href="#icon-calc"/></svg></span><span>Расчёт</span></button><button data-view="order"><span class="nav-icon"><svg><use href="#icon-cart"/></svg><span id="count" class="count" hidden>0</span></span><span>Заказ</span></button><button data-view="history"><span class="nav-icon"><svg><use href="#icon-history"/></svg></span><span>История</span></button></nav>
 </div>
+<dialog id="proposal-number-dialog" aria-labelledby="proposal-dialog-title">
+  <form id="proposal-number-form" novalidate>
+    <div class="dialog-heading"><h2 id="proposal-dialog-title">Номер КП</h2><button id="proposal-number-close" type="button" class="icon-button" aria-label="Отменить ввод номера КП"><svg aria-hidden="true"><use href="#icon-close"/></svg></button></div>
+    <div class="proposal-number-combo">
+      <output id="proposal-dialog-prefix" class="proposal-dialog-prefix" aria-label="Префикс и дата КП"></output>
+      <label>Номер<input id="proposal-dialog-suffix" type="text" inputmode="text" maxlength="24" required autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="proposal-number-error"></label>
+    </div>
+    <p id="proposal-number-error" class="proposal-number-error" role="alert" hidden></p>
+    <button id="proposal-number-ok" type="submit" class="primary full">ОК</button>
+  </form>
+</dialog>
 <dialog id="settings" aria-labelledby="settings-title"><div class="dialog-heading"><h2 id="settings-title">Настройки</h2><button id="settings-close" class="icon-button" aria-label="Закрыть настройки"><svg><use href="#icon-close"/></svg></button></div><select id="theme" hidden aria-hidden="true" tabindex="-1"><option value="system">Как в системе</option></select><section class="business-settings" aria-labelledby="business-settings-title">
 <h3 id="business-settings-title">Компания и документы</h3>
 <label>Название компании<input id="company-name" type="text" maxlength="120" autocomplete="off"></label>
@@ -132,10 +143,10 @@
 <script src="js/calculator/messenger-png-assets.js?v=3"></script>
 <script src="js/calculator/proposal-canvas.js?v=10"></script>
 <script src="js/calculator/export-png.js?v=4"></script>
-<script src="js/calculator/price-gate.js?v=6"></script>
+<script src="js/calculator/price-gate.js?v=11"></script>
 <script src="js/calculator/browser-adapter.js?v=5"></script>
-<script src="js/calculator/app.js?v=10"></script>
-<script src="js/calculator/offline-shell.js?v=10"></script>
+<script src="js/calculator/app.js?v=11"></script>
+<script src="js/calculator/offline-shell.js?v=11"></script>
 </body>
 </html>
 
