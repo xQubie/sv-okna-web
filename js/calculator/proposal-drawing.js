@@ -5,11 +5,22 @@
   const drawingWidth = 180;
   const drawingHeight = 205;
   const inset = {left: 36, top: 28, width: 136, height: 169};
+  const frameAnchorTop = 28;
+  const frameAnchorCenterX = 104;
   const annotationColor = "#52606d";
   const textColor = "#142133";
 
+  function frameMetadata(left, top, width, height, centerX) {
+    return 'data-frame-left="' + left + '" data-frame-top="' + top + '" data-frame-width="' + width
+      + '" data-frame-height="' + height + '" data-frame-center-x="' + centerX + '" style="--frame-left:' + left
+      + 'px;--frame-top:' + top + 'px;--frame-width:' + width + 'px;--frame-height:' + height
+      + 'px;--frame-center-x:' + centerX + 'px"';
+  }
+
   function placeholder() {
-    return '<svg xmlns="' + svgNamespace + '" width="180" height="205" viewBox="0 0 180 205" role="img" aria-label="Эскиз недоступен"><text x="90" y="102" fill="' + textColor + '" stroke="none" font-family="Arial,sans-serif" font-size="11" text-anchor="middle">Эскиз недоступен</text></svg>';
+    return '<svg xmlns="' + svgNamespace + '" width="180" height="205" viewBox="0 0 180 205" '
+      + frameMetadata(0, frameAnchorTop, drawingWidth, 14, drawingWidth / 2)
+      + ' data-placeholder="true" role="img" aria-label="Эскиз недоступен"><text x="90" y="28" dominant-baseline="hanging" fill="' + textColor + '" stroke="none" font-family="Arial,sans-serif" font-size="11" text-anchor="middle">Эскиз недоступен</text></svg>';
   }
 
   function numberAttribute(element, name, fallback = 0) {
@@ -75,8 +86,15 @@
     const scale = Math.min(inset.width / viewBox[2], inset.height / viewBox[3]);
     const offsetX = inset.left + (inset.width - viewBox[2] * scale) / 2;
     const offsetY = inset.top + (inset.height - viewBox[3] * scale) / 2;
-    const left = offsetX + (frameX - viewBox[0]) * scale;
-    const top = offsetY + (frameY - viewBox[1]) * scale;
+    const fittedLeft = offsetX + (frameX - viewBox[0]) * scale;
+    const fittedTop = offsetY + (frameY - viewBox[1]) * scale;
+    // Align the actual saved frame, independently of aspect-ratio letterboxing.
+    const shiftX = frameAnchorCenterX - (fittedLeft + frameWidth * scale / 2);
+    const shiftY = frameAnchorTop - fittedTop;
+    raw.setAttribute("x", String(inset.left + shiftX));
+    raw.setAttribute("y", String(inset.top + shiftY));
+    const left = fittedLeft + shiftX;
+    const top = frameAnchorTop;
     const right = left + frameWidth * scale;
     const bottom = top + frameHeight * scale;
     const widthY = top - 11;
@@ -104,7 +122,9 @@
       + (shortHeight ? "" : background(-heightTextLength / 2 - 3, -7, heightTextLength + 6, 14))
       + caption(height, 0, 0, "dimension-height-label") + '</g>';
     const savedDrawing = new XMLSerializer().serializeToString(raw);
-    return '<svg xmlns="' + svgNamespace + '" data-role="proposal-drawing" width="' + drawingWidth + '" height="' + drawingHeight + '" viewBox="0 0 180 205" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Окно, ширина ' + width + ' мм, высота ' + height + ' мм">'
+    return '<svg xmlns="' + svgNamespace + '" data-role="proposal-drawing" width="' + drawingWidth + '" height="' + drawingHeight + '" viewBox="0 0 180 205" '
+      + frameMetadata(left, top, right - left, bottom - top, frameAnchorCenterX)
+      + ' preserveAspectRatio="xMidYMid meet" role="img" aria-label="Окно, ширина ' + width + ' мм, высота ' + height + ' мм">'
       + savedDrawing + dimensions + widthLabel + heightLabel + '</svg>';
   };
 })();
