@@ -520,6 +520,10 @@ function configForCurrentPrices(item) {
   config.colorIn = prices.colors.findIndex(row => row[0] === item.colorInside)+1;
   config.colorOut = prices.colors.findIndex(row => row[0] === item.colorOutside)+1;
   if (!config.colorIn || !config.colorOut) throw Error("Отделка изделия отсутствует в новом прайсе. Выберите её заново.");
+  if (typeof item.profileName === "string" && item.profileName) {
+    config.profileColor = prices.profile.findIndex(row => row[0] === item.profileName);
+    if (config.profileColor < 0) throw Error("Профиль изделия отсутствует в новом прайсе. Выберите его заново.");
+  }
   return config;
 }
 by("items").addEventListener("click", event => {
@@ -636,6 +640,8 @@ function proposalHtml() {
     const hasHardware = config.sashes.some(sash => Number(sash.type) > 0) || [2,4].includes(Number(config.fan.type));
     const specs = [
       ["Отделка",finish],
+      ...(item.profileName && (Number(config.type) === 78 || hasHardware) ? [["Профиль отлива / FP",item.profileName]] : []),
+      ...(item.sealName && hasHardware ? [["Уплотнитель",item.sealName]] : []),
       ["Стеклопакет",glassType+" ("+glassFormula+")"],
       ["Створки",item.sashDescription],
       ...(config.fan.type ? [["Фрамуга",["","глухая","открывная","глухая раздельная","открывная раздельная"][config.fan.type]+", "+config.fan.height+" мм"]] : []),

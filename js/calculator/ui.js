@@ -21,7 +21,24 @@
 		};
 	}
 	remapPictures(P);
-	var state = { type: 78, material: 'Сосна сращенная', cfg: 1, sashes: [], glass: '', gout: '4', gin: '4И', cin: 1, cout: 1, handle: 'Бронза', fanType: 0, fanH: 0 };
+	var state = { type: 78, material: 'Сосна сращенная', cfg: 1, sashes: [], glass: '', gout: '4', gin: '4И', cin: 1, cout: 1, handle: 'Бронза', fanType: 0, fanH: 0, prof: 0, seal: 2 };
+	var SEALS = [['Белый', '#FFFFFF'], ['Коричневый', '#44322D'], ['Бежевый', '#D1BC8A'], ['Светло-серый', '#6B716F'], ['Темно-серый', '#474A50']];
+	function optionIndex(value, count, fallback) {
+		if (value === undefined || value === null || value === '') return fallback;
+		var index = Number(value);
+		return Number.isInteger(index) && index >= 0 && index < count ? index : fallback;
+	}
+	function automaticProfile() {
+		var outside = P.colors[state.cout - 1];
+		return state.cout === 1 ? 0 : (outside && outside[3] === 0 ? 1 : 2);
+	}
+	function automaticSeal() {
+		var inside = P.colors[state.cin - 1];
+		return optionIndex(inside && inside[3], SEALS.length, 2);
+	}
+	function autoProf() { state.prof = automaticProfile(); $('svc-prof').value = state.prof; }
+	function autoSeal() { state.seal = automaticSeal(); $('svc-seal').value = state.seal; }
+
 
 	function fmt(n) { return n.toLocaleString('ru-RU') + ' ₽'; }
 	function opt(sel, items, val) {
@@ -172,7 +189,7 @@
 	}
 
 	// заказ для серверного пересчёта (/calc/api.php) и будущей корзины
-	window.svCalcOrder = function () { return { type: state.type, material: state.material, width: +$('svc-w').value, height: +$('svc-h').value, sashes: state.sashes.map(function (s) { return { type: s.type, left: !!s.left }; }), fan: { type: state.fanType, height: state.fanH }, colorIn: state.cin, colorOut: state.cout, glass: state.glass, glassOut: state.gout, glassIn: state.gin, handleColor: state.handle, quant: Math.max(1, +$('svc-q').value || 1), mnt: state.mnt || 0, dem: state.dem || 0 }; };
+	window.svCalcOrder = function () { return { type: state.type, material: state.material, width: +$('svc-w').value, height: +$('svc-h').value, sashes: state.sashes.map(function (s) { return { type: s.type, left: !!s.left }; }), fan: { type: state.fanType, height: state.fanH }, colorIn: state.cin, colorOut: state.cout, glass: state.glass, glassOut: state.gout, glassIn: state.gin, handleColor: state.handle, profileColor: state.prof, sealColor: state.seal, quant: Math.max(1, +$('svc-q').value || 1), mnt: state.mnt || 0, dem: state.dem || 0 }; };
 	function update() {
 		var W = +$('svc-w').value, H = +$('svc-h').value, Q = Math.max(1, +$('svc-q').value || 1);
 		var okSize = W >= 400 && W <= 4200 && H >= 400 && H <= 4200;
@@ -189,7 +206,10 @@
 		renderFan(W, H);
 		var r = C.calc({ type: state.type, material: state.material, width: W, height: H, sashes: state.sashes, fan: { type: state.fanType, height: state.fanH },
 			colorIn: state.cin, colorOut: state.cout, glass: state.glass, glassOut: state.gout, glassIn: state.gin,
-			handleColor: state.handle, quant: Q, profileColor: state.cout === 1 ? 0 : (P.colors[state.cout - 1][3] === 0 ? 1 : 2) }, P);
+			handleColor: state.handle, quant: Q, profileColor: state.prof }, P);
+		var blank = !state.sashes.some(function (s) { return Number(s.type) > 0; }) && r.fan.type !== 2 && r.fan.type !== 4;
+		$('svc-seal').disabled = blank;
+		$('svc-prof').disabled = blank && state.type !== 78;
 		$('svc-one').textContent = fmt(r.one);
 		if ($('svc-bar-price')) $('svc-bar-price').textContent = Q > 1 ? fmt(r.total) : fmt(r.one);
 		$('svc-total').textContent = Q > 1 ? 'Итого за ' + Q + ' шт: ' + fmt(r.total) : '';
@@ -248,6 +268,9 @@
 	var colors = P.colors.map(function (c, i) { return [i + 1, c[0]]; });
 	opt($('svc-cin'), colors, state.cin); opt($('svc-cout'), colors, state.cout);
 	opt($('svc-handle'), C.HANDLE_COLORS.filter(function (h) { return h !== 'Шампань'; }).map(function (h) { return [h, h]; }), state.handle);
+	autoProf(); autoSeal();
+	opt($('svc-prof'), P.profile.map(function (row, index) { return [index, row[0]]; }), state.prof);
+	opt($('svc-seal'), SEALS.map(function (row, index) { return [index, row[0]]; }), state.seal);
 	state.sashes = defaultSashes(state.cfg);
 	renderType(); renderSashes(); update();
 
@@ -257,8 +280,15 @@
 	$('svc-glass').addEventListener('change', function (e) { state.glass = e.target.value; update(); });
 	$('svc-gout').addEventListener('change', function (e) { state.gout = e.target.value; renderType(); update(); });
 	$('svc-gin').addEventListener('change', function (e) { state.gin = e.target.value; renderType(); update(); });
-	$('svc-cin').addEventListener('change', function (e) { var v = +e.target.value; if (state.cout === state.cin) { state.cout = v; $('svc-cout').value = v; } state.cin = v; update(); });
-	$('svc-cout').addEventListener('change', function (e) { state.cout = +e.target.value; update(); });
+	$('svc-cin').addEventListener('change', function (e) {
+		var value = +e.target.value, both = state.cout === state.cin;
+		state.cin = value;
+		if (both) { state.cout = value; $('svc-cout').value = value; autoProf(); }
+		autoSeal(); update();
+	});
+	$('svc-cout').addEventListener('change', function (e) { state.cout = +e.target.value; autoProf(); update(); });
+	$('svc-prof').addEventListener('change', function (e) { state.prof = optionIndex(e.target.value, P.profile.length, automaticProfile()); update(); });
+	$('svc-seal').addEventListener('change', function (e) { state.seal = optionIndex(e.target.value, SEALS.length, automaticSeal()); update(); });
 	$('svc-handle').addEventListener('change', function (e) { state.handle = e.target.value; update(); });
 	['svc-w', 'svc-h', 'svc-q'].forEach(function (id) { $(id).addEventListener('input', update); });
 	$('svc-fan').addEventListener('change', function (e) { state.fanType = +e.target.value; state.fanH = 0; update(); });
@@ -290,23 +320,30 @@
 		state.cin = order.colorIn; state.cout = order.colorOut; state.handle = order.handleColor;
 		state.fanType = order.fan.type; state.fanH = order.fan.height;
 		state.mnt = order.mnt; state.dem = order.dem;
+		state.prof = optionIndex(order.profileColor, P.profile.length, automaticProfile());
+		state.seal = optionIndex(order.sealColor, SEALS.length, automaticSeal());
 		var fields = {w:order.width,h:order.height,q:order.quant,gout:state.gout,gin:state.gin,
-			cin:state.cin,cout:state.cout,handle:state.handle,mont:state.mnt,dem:state.dem};
+			cin:state.cin,cout:state.cout,handle:state.handle,mont:state.mnt,dem:state.dem,prof:state.prof,seal:state.seal};
 		Object.keys(fields).forEach(function (key) { $('svc-' + key).value = fields[key]; });
 		renderType(); renderSashes(); update();
 	};
 	window.formatGetWindow = function () {
 		var o = window.svCalcOrder();
-		o.profileColor = o.colorOut === 1 ? 0 : (P.colors[o.colorOut - 1][3] === 0 ? 1 : 2);
 		var result = C.calc(o, P), labor = montage(o.width, o.height);
 		return { config: o, one: result.one, goods: result.total, mount: labor.m * o.quant, demo: labor.d * o.quant,
-			svg: $('svc-draw').innerHTML, warnings: result.warnings, finish: P.colors[o.colorIn - 1][0] + ' / ' + P.colors[o.colorOut - 1][0] };
+			svg: $('svc-draw').innerHTML, warnings: result.warnings, profileName: P.profile[o.profileColor][0], sealName: SEALS[o.sealColor][0], finish: P.colors[o.colorIn - 1][0] + ' / ' + P.colors[o.colorOut - 1][0] };
 	};
 
 	window.formatUpdatePrices = function (prices, config) {
+		var old = Object.assign({}, config || window.svCalcOrder());
+		var previousProfile = P.profile[optionIndex(old.profileColor, P.profile.length, -1)];
 		P = prices;
 		window.SV_PRICES = prices;
-		var old = config || window.svCalcOrder();
+		if (previousProfile) {
+			var mappedProfile = P.profile.findIndex(function (row) { return row[0] === previousProfile[0]; });
+			old.profileColor = mappedProfile >= 0 ? mappedProfile : undefined;
+		}
+		opt($('svc-prof'), P.profile.map(function (row, index) { return [index, row[0]]; }), old.profileColor);
         remapPictures(P);
 		var colors = P.colors.map(function (c, i) { return [i + 1, c[0]]; });
 		opt($('svc-cin'), colors, old.colorIn);

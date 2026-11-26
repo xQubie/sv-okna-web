@@ -8,10 +8,10 @@ const ORIGIN = 'https://svokna.com';
 const MAX_RESPONSE_BYTES = 512_000;
 const REQUEST_TIMEOUT_MS = 8_000;
 const FORMULA_HASHES = {
-  engine: 'a5cbc45157521b61482fa0b9e7a3c1a9e651972e65074872c881c52708762f11',
-  ui: 'ddbb7020cdc9c783a59ba4e5b1dd55fc1c8379572e18a35a8b24f28dfa989320'
+  engine: 'fe6842141bb6911d16316457608e713e280cc4c5fee86cfa3a4d5ef3abb6f6f9',
+  ui: 'ec1935383e8b775417ff39563036468d3fdc87026a10c94febac1d715e356169'
 };
-const TABLE_COLUMNS = { colors: 4, glassOut: 4, glassIn: 4, profile: 4, handles: 3, hinges: 2 };
+const TABLE_COLUMNS = { colors: 4, glassOut: 4, glassIn: 4, profile: 5, handles: 3, hinges: 2 };
 let bundledPrices;
 
 class FormulaChangedError extends Error {}
@@ -99,7 +99,7 @@ function validRow(name, row) {
     case 'glassIn':
       return text(row[0]) && text(row[1]) && amount(row[2]) && amount(row[3]) && row[3] > 0;
     case 'profile':
-      return text(row[0]) && row.slice(1).every(amount);
+      return text(row[0]) && row.slice(1,4).every(amount) && typeof row[4] === 'string' && /^#[a-f0-9]{6}$/i.test(row[4]);
     case 'handles':
       return Number.isInteger(row[0]) && row[0] >= 0 && row[0] <= 1000 && text(row[1]) && amount(row[2]);
     case 'hinges':

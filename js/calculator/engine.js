@@ -45,6 +45,8 @@
 		return (h < 871 && w < h * 1.58 - 74) || (h > 870 && h < 1801 && w < 1300) || (h > 1800 && h < 2500 && w < 2108 - h * 0.45);
 	}
 
+	function tooSmall(h, w) { return h < MIN_SASH_HEIGHT || w < MIN_SASH_HEIGHT; } // почему не прошла sashCheck: мала (иначе — велика)
+
 	/**
 	 * o: {type:78|70, material, width, height, sashes:[{type:0..3, left:bool}], colorIn, colorOut (1-based),
 	 *     glass, glassOut, glassIn, handleColor, quant}
@@ -166,7 +168,7 @@
 		var hRow = P.handles.filter(function (r) { return r[0] === 10 + hPos; })[0] || P.handles[0];
 		add(hRow[2] * nHandles);
 		// петли MACO: P.hinges[0] (цена 0) — ничего не добавляют
-		var prof = P.profile[o.profileColor || 0] || P.profile[0]; // цвет отлива/FP: программа ставит белый или коричневый по цвету снаружи
+		var prof = P.profile[o.profileColor || 0] || P.profile[0]; // цвет отлива/FP: номер в P.profile (выбирается в форме)
 		if (euro) add(Lfp * prof[2] * 1);                                                               // ProfileFP (у ОСВ выключен)
 		add(Lprof * (euro ? prof[1] : prof[3]));                                                         // отлив створок
 		var gOut = P.glassOut.filter(function (r) { return r[0] === o.glassOut; })[0] || P.glassOut[0];
@@ -179,11 +181,12 @@
 		var one = Math.ceil(price * P.coeff / 100) * 100;
 		var warnings = [];
 		for (i = 1; i <= cfg; i++) {
-			if (st[i] === 0) { if (sw[i] < MIN_BLANK) warnings.push('Створка ' + i + ' слишком узкая.'); continue; }
-			if (!sashCheck(H - T * 2 - imp0 - h0, sw[i])) warnings.push('Створка ' + i + ' слишком большая для открывания — увеличьте число створок или сделайте её глухой.');
+			if (st[i] === 0) { if (sw[i] < MIN_BLANK) warnings.push('Створка ' + i + ' слишком маленькая.'); continue; }
+			var sh = H - T * 2 - imp0 - h0;
+			if (!sashCheck(sh, sw[i])) warnings.push('Створка ' + i + (tooSmall(sh, sw[i]) ? ' слишком маленькая для открывания — увеличьте размер окна, уменьшите число створок или сделайте её глухой.' : ' слишком большая для открывания — увеличьте число створок или сделайте её глухой.'));
 		}
-		if (fan === 2 && !sashCheck(W - T * 2, h0)) warnings.push('Фрамуга слишком большая для открывания — сделайте её глухой или раздельной.');
-		if (fan === 4) for (i = 1; i <= cfg; i++) if (!sashCheck(sw[i], h0)) { warnings.push('Фрамуга над створкой ' + i + ' слишком большая для открывания.'); break; }
+		if (fan === 2 && !sashCheck(W - T * 2, h0)) warnings.push(tooSmall(W - T * 2, h0) ? 'Фрамуга слишком маленькая для открывания — увеличьте её или сделайте глухой.' : 'Фрамуга слишком большая для открывания — сделайте её глухой или раздельной.');
+		if (fan === 4) for (i = 1; i <= cfg; i++) if (!sashCheck(sw[i], h0)) { warnings.push('Фрамуга над створкой ' + i + ' слишком ' + (tooSmall(sw[i], h0) ? 'маленькая' : 'большая') + ' для открывания.'); break; }
 		return { fan: { type: fan, height: h0, imp: imp0, yc: Yc }, one: one, total: one * (o.quant || 1), square: Math.round(W * H / 1e4) / 100, sashWidths: sw.slice(1, cfg + 1), warnings: warnings,
 			debug: { LTmb: LTmb, QTmb: QTmb, SqrGP: SqrGP, Lgp: Lgp, Qgp: Qgp, Lfp: Lfp, SqrSwing: SqrSwing, SqrFlap: SqrFlap, Lprof: Lprof, imp: imp, raw: price } };
 	}
