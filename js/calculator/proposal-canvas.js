@@ -194,7 +194,7 @@
         const quantityWidth = Math.min(160, measure(quantity, 13, true));
         const headingHeight = text(content(product.querySelector("h2")), 30, y, 740 - quantityWidth - 16, 14, true, ink, "left", 18.9);
         fitted(quantity, 770, y, quantityWidth || 1, 13, true);
-        y += Math.max(headingHeight, 18.9) + 24;
+        y += Math.max(headingHeight, 18.9) + 10;
         const description = group(() => {
           let top = 0;
           for (const row of product.querySelectorAll(".specifications>div")) {
@@ -212,9 +212,9 @@
         });
         const drawing = product.querySelector(".picture>svg");
         const frameCenterX = Number(drawing?.getAttribute("data-frame-center-x")) || 90;
-        const frameTop = Number(drawing?.getAttribute("data-frame-top")) || 28;
-        const drawingY = 3 - frameTop;
-        const bodyHeight = Math.max(205 + drawingY, description.height);
+        const widthLabelY = Number(drawing?.getAttribute("data-width-label-y")) || 17;
+        const drawingY = 11.4 - widthLabelY;
+        const bodyHeight = Math.max(209, description.height);
         image(drawing, (30 + 250) / 2 - frameCenterX, y + drawingY, 180, 205);
         place(description, 250, y);
         y += bodyHeight + 16;

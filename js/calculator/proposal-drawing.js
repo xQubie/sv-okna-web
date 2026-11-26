@@ -10,16 +10,16 @@
   const annotationColor = "#52606d";
   const textColor = "#142133";
 
-  function frameMetadata(left, top, width, height, centerX) {
+  function frameMetadata(left, top, width, height, centerX, widthLabelY) {
     return 'data-frame-left="' + left + '" data-frame-top="' + top + '" data-frame-width="' + width
-      + '" data-frame-height="' + height + '" data-frame-center-x="' + centerX + '" style="--frame-left:' + left
+      + '" data-frame-height="' + height + '" data-frame-center-x="' + centerX + '" data-width-label-y="' + widthLabelY + '" style="--frame-left:' + left
       + 'px;--frame-top:' + top + 'px;--frame-width:' + width + 'px;--frame-height:' + height
-      + 'px;--frame-center-x:' + centerX + 'px"';
+      + 'px;--frame-center-x:' + centerX + 'px;--width-label-y:' + widthLabelY + 'px"';
   }
 
   function placeholder() {
     return '<svg xmlns="' + svgNamespace + '" width="180" height="205" viewBox="0 0 180 205" '
-      + frameMetadata(0, frameAnchorTop, drawingWidth, 14, drawingWidth / 2)
+      + frameMetadata(0, frameAnchorTop, drawingWidth, 14, drawingWidth / 2, frameAnchorTop + 7)
       + ' data-placeholder="true" role="img" aria-label="Эскиз недоступен"><text x="90" y="28" dominant-baseline="hanging" fill="' + textColor + '" stroke="none" font-family="Arial,sans-serif" font-size="11" text-anchor="middle">Эскиз недоступен</text></svg>';
   }
 
@@ -114,8 +114,9 @@
       + line(heightX, top, heightX, bottom, "dimension-height-line")
       + line(heightX - 2, top, left - 2, top) + line(heightX - 2, bottom, left - 2, bottom)
       + ticks;
+    const widthLabelY = shortWidth ? widthY - 9 : widthY;
     const widthLabel = (shortWidth ? "" : background(widthCenter - widthTextLength / 2 - 3, widthY - 7, widthTextLength + 6, 14))
-      + caption(width, widthCenter, shortWidth ? widthY - 9 : widthY, "dimension-width-label");
+      + caption(width, widthCenter, widthLabelY, "dimension-width-label");
     const heightCaptionX = shortHeight ? heightX - 9 : heightX;
     const heightCaptionY = Math.max(heightTextLength / 2 + 3, Math.min(heightCenter, drawingHeight - heightTextLength / 2 - 3));
     const heightLabel = '<g transform="translate(' + heightCaptionX + ' ' + heightCaptionY + ') rotate(-90)">'
@@ -123,7 +124,7 @@
       + caption(height, 0, 0, "dimension-height-label") + '</g>';
     const savedDrawing = new XMLSerializer().serializeToString(raw);
     return '<svg xmlns="' + svgNamespace + '" data-role="proposal-drawing" width="' + drawingWidth + '" height="' + drawingHeight + '" viewBox="0 0 180 205" '
-      + frameMetadata(left, top, right - left, bottom - top, frameAnchorCenterX)
+      + frameMetadata(left, top, right - left, bottom - top, frameAnchorCenterX, widthLabelY)
       + ' preserveAspectRatio="xMidYMid meet" role="img" aria-label="Окно, ширина ' + width + ' мм, высота ' + height + ' мм">'
       + savedDrawing + dimensions + widthLabel + heightLabel + '</svg>';
   };
