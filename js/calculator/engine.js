@@ -15,6 +15,7 @@
 		70: ['Сосна сращенная', 'Липа']
 	};
 	var HANDLE_COLORS = ['Белый', 'Коричневый', 'Бронза', 'Серебро', 'Титан', 'Шампань'];
+	var HANDLE_TYPES = ['Нет', 'Есть', 'С обратной стороны', 'С двух сторон']; // как в программе (objWin.HandleTypes для окна)
 
 	// VB.NET: присваивание дробного значения целому (Long/Integer) — банковское округление
 	function rnd(x) {
@@ -26,11 +27,26 @@
 	function idx(arr, v) { var i = arr.indexOf(v); return i; }   // ArrPosition(…, -1)
 	function choose(i, list) { return list[i - 1]; }             // VB Choose (1-based)
 
-	function glassOptions(timber) {
-		// только стекла 4 мм (как по умолчанию в программе)
-		if (timber === EURO) return ['-14-4-14-', '-14Ar-4-14Ar-', '-14TSS-4-14TSS-', '-14TSS Ar-4-14TSS Ar-'];
-		return ['-20-', '-20Ar-', '-20TSS-', '-20TSS Ar-', '-8-4-8-', '-8Ar-4-8Ar-'];
+	// формулы стеклопакета по толщинам наружного и внутреннего стекла, как в программе (objWin.Glasss); первая — по умолчанию
+	function glassOptions(timber, tOut, tIn) {
+		tOut = tOut || 4; tIn = tIn || 4;
+		var k = ['', 'Ar', 'TSS', 'TSS Ar'];
+		function one(f) { return k.map(function (x) { return '-' + f + x + '-'; }); }
+		function two(a, m, b) { return k.map(function (x) { return '-' + a + x + '-' + m + '-' + b + x + '-'; }); }
+		if (timber === EURO) {
+			if (tIn > 6 && tOut > 6) return one(40 - tOut - tIn);
+			if (tIn > 4 && tOut > 4) return two(18 - tOut, 6, 16 - tIn);
+			return two(18 - tOut, 4, 18 - tIn);
+		}
+		if (tIn > 4 || tOut > 4) return one(28 - tOut - tIn);
+		return one(28 - tOut - tIn).concat(two(12 - tOut, 4, 12 - tIn).slice(0, 2));
 	}
+	// толщина стекла по коду (P.glassOut / P.glassIn: [код, название, цена за м², толщина])
+	function glassThick(list, code) { var r = list.filter(function (x) { return x[0] === code; })[0]; return r ? r[3] : 0; }
+	// стёкла, допустимые для окна: толщина не меньше bigGlass (как в программе — objWin.GlassOuts / GlassIns); первое — по умолчанию
+	function glassList(list, big) { return list.filter(function (x) { return x[3] >= (big || 4); }).map(function (x) { return x[0]; }); }
+	// минимальная толщина стекла по наибольшему заполнению, м² (objWin.qGlass)
+	function bigGlass(sqrMax) { return sqrMax < 2.2 ? 4 : (sqrMax < 4.8 ? 6 : (sqrMax < 8 ? 8 : 10)); }
 	function instrCnt(s, sub) { return s.split(sub).length - 1; }
 
 	function allowedConfigs(timber, width) {
@@ -75,18 +91,28 @@
 			imp[i] = v;
 		}
 		if (cfg === 3 && euro && imp[1] !== imp[2] && imp[1] !== 56 && imp[2] !== 56) { imp[1] = Math.max(imp[1], imp[2]); imp[2] = imp[1]; }
+		// штульп: импоста нет — ширины створок считаются до оси штульпа (импост нулевой ширины); в цене штульповая пока как поворотная (imp)
+		var ig = imp.slice(); for (var si = 0; si < cfg; si++) if (o.sashes[si].stulp) ig[o.sashes[si].left ? si + 1 : si] = 0;
 		var sw = [0, 0, 0, 0, 0];
-		sw[1] = Math.trunc((W - T * 2 - imp[1] - imp[2] - imp[3]) / cfg);
+		sw[1] = Math.trunc((W - T * 2 - ig[1] - ig[2] - ig[3]) / cfg);
 		if (cfg === 2) sw[2] = sw[1];
 		if (cfg === 3) { sw[3] = sw[1]; sw[2] = sw[1]; }
 		if (cfg === 4) { sw[4] = sw[1]; sw[3] = sw[1]; sw[2] = sw[1]; }
 		// в программе остаток от деления уходит во 2-ю створку при последующем пересчёте; на цену влияет в пределах 1–3 мм
+		// ширины створок, заданные вручную (objWin.SashWidth): 1-я, 3-я и 4-я — как введены (не меньше MIN_BLANK), 2-я — остаток; если остаток меньше MIN_BLANK — поровну
+		var custom = false, u = o.sashWidths;
+		if (cfg > 1 && u && u.length === cfg) {
+			var cw = sw.slice();
+			for (var k = 1; k <= cfg; k++) if (k !== 2) cw[k] = Math.max(MIN_BLANK, +u[k - 1] | 0);
+			cw[2] = W - T * 2 - ig[1] - ig[2] - ig[3] - cw[1] - cw[3] - cw[4];
+			if (cw[2] >= MIN_BLANK) { sw = cw; custom = true; }
+		}
 		function impX(k) {
 			if (k <= 0) return 0;
 			if (k >= cfg) return W;
 			var x = T;
-			for (var j = 1; j < k; j++) x += sw[j] + imp[j];
-			return x + sw[k] + imp[k] / 2;
+			for (var j = 1; j < k; j++) x += sw[j] + ig[j];
+			return x + sw[k] + ig[k] / 2;
 		}
 
 		// --- qTimber ---
@@ -120,9 +146,9 @@
 		var HD = fan ? HL : H;
 
 		// --- qGlass (Filling) ---
-		var SqrGP = 0, Lgp = 0, Qgp = 0, Lfp = 0;
+		var SqrGP = 0, Lgp = 0, Qgp = 0, Lfp = 0, SqrMax = 0;
 		function fill(w1, h1) {
-			var sq = Math.max(w1 * h1 / 1e6, 0.6);
+			var sq = Math.max(w1 * h1 / 1e6, 0.6); SqrMax = Math.max(SqrMax, sq);
 			SqrGP += sq * (sq < 3 ? 1 : (sq < 5 ? 1.2 : 1.5));
 			Lgp += M(rnd(w1) * 2 + rnd(h1) * 2);
 			Qgp = rnd(Qgp + 4);
@@ -163,9 +189,9 @@
 			add(wPaint * LTmb * C[co - 1][2] * pK * 0.3);
 			if (ci !== co) add(((C[ci - 1][1] + C[co - 1][1]) === 0 ? 3 : 1) * LTmb * 300);
 		}
-		// ручки: тип 1 (обычная), цвет по выбору
-		var hPos = Math.max(0, HANDLE_COLORS.indexOf(o.handleColor));
-		var hRow = P.handles.filter(function (r) { return r[0] === 10 + hPos; })[0] || P.handles[0];
+		// ручки, как в программе (objWin): код = тип × 10 + цвет; тип 0 («Нет») — код 0 (без ручки), 1 — ручка, 2 — с обратной стороны, 3 — с двух сторон
+		var hPos = Math.max(0, HANDLE_COLORS.indexOf(o.handleColor)), hT = o.handleType == null ? 1 : o.handleType, hCode = hT ? hT * 10 + hPos : 0;
+		var hRow = P.handles.filter(function (r) { return r[0] === hCode; })[0] || P.handles.filter(function (r) { return r[0] === 10; })[0];
 		add(hRow[2] * nHandles);
 		// петли MACO: P.hinges[0] (цена 0) — ничего не добавляют
 		var prof = P.profile[o.profileColor || 0] || P.profile[0]; // цвет отлива/FP: номер в P.profile (выбирается в форме)
@@ -187,7 +213,7 @@
 		}
 		if (fan === 2 && !sashCheck(W - T * 2, h0)) warnings.push(tooSmall(W - T * 2, h0) ? 'Фрамуга слишком маленькая для открывания — увеличьте её или сделайте глухой.' : 'Фрамуга слишком большая для открывания — сделайте её глухой или раздельной.');
 		if (fan === 4) for (i = 1; i <= cfg; i++) if (!sashCheck(sw[i], h0)) { warnings.push('Фрамуга над створкой ' + i + ' слишком ' + (tooSmall(sw[i], h0) ? 'маленькая' : 'большая') + ' для открывания.'); break; }
-		return { fan: { type: fan, height: h0, imp: imp0, yc: Yc }, one: one, total: one * (o.quant || 1), square: Math.round(W * H / 1e4) / 100, sashWidths: sw.slice(1, cfg + 1), warnings: warnings,
+		return { fan: { type: fan, height: h0, imp: imp0, yc: Yc }, one: one, total: one * (o.quant || 1), square: Math.round(W * H / 1e4) / 100, sashWidths: sw.slice(1, cfg + 1), sashCustom: custom, bigGlass: bigGlass(SqrMax), impSum: ig[1] + ig[2] + ig[3], axes: [1, 2, 3].slice(0, cfg - 1).map(impX), warnings: warnings,
 			debug: { LTmb: LTmb, QTmb: QTmb, SqrGP: SqrGP, Lgp: Lgp, Qgp: Qgp, Lfp: Lfp, SqrSwing: SqrSwing, SqrFlap: SqrFlap, Lprof: Lprof, imp: imp, raw: price } };
 	}
 
@@ -210,5 +236,5 @@
 		return { types: types, heights: heights, defHeight: defHeight };
 	}
 
-	root.SvCalc = { calc: calc, fanOptions: fanOptions, FAN_TYPES: ['Нет', 'Глухая', 'Открывная', 'Глухая раздельная', 'Открывная раздельная'], glassOptions: glassOptions, allowedConfigs: allowedConfigs, MATERIALS_BY_TYPE: MATERIALS_BY_TYPE, HANDLE_COLORS: HANDLE_COLORS, EURO: EURO, OSV: OSV };
+	root.SvCalc = { HANDLE_TYPES: HANDLE_TYPES, calc: calc, fanOptions: fanOptions, FAN_TYPES: ['Нет', 'Глухая', 'Открывная', 'Глухая раздельная', 'Открывная раздельная'], glassOptions: glassOptions, glassThick: glassThick, glassList: glassList, allowedConfigs: allowedConfigs, MATERIALS_BY_TYPE: MATERIALS_BY_TYPE, HANDLE_COLORS: HANDLE_COLORS, EURO: EURO, OSV: OSV };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -8,8 +8,8 @@ const ORIGIN = 'https://svokna.com';
 const MAX_RESPONSE_BYTES = 512_000;
 const REQUEST_TIMEOUT_MS = 8_000;
 const FORMULA_HASHES = {
-  engine: 'fe6842141bb6911d16316457608e713e280cc4c5fee86cfa3a4d5ef3abb6f6f9',
-  ui: 'ec1935383e8b775417ff39563036468d3fdc87026a10c94febac1d715e356169'
+  engine: '5bd0b173ca255cde9fce72241c92b700ea314b3d0e9214cb029ffc534d8f88fe',
+  ui: '95cdce3ac80bf9e6587c5e344537e73c33b2b0d81ad8d21b83f17621dbfd6621'
 };
 const TABLE_COLUMNS = { colors: 4, glassOut: 4, glassIn: 4, profile: 5, handles: 3, hinges: 2 };
 let bundledPrices;
@@ -20,6 +20,16 @@ class UpdateServerError extends Error {}
 
 function sha256(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+// Only the numeric 3D asset cache version is excluded; every other byte stays reviewed.
+function formulaSha256(moduleName, source) {
+  if (moduleName === 'ui') {
+    const version = /^([ \t]*var M3D = )\d+(?=, H3D = )/gm;
+    if (Array.from(source.matchAll(version)).length !== 1) throw new FormulaChangedError();
+    source = source.replace(version, '$1__MODEL_VERSION__');
+  }
+  return sha256(source);
 }
 
 function allowedUrl(value, base = ORIGIN) {
@@ -172,7 +182,7 @@ module.exports = async function calculatorPrices(request, response) {
     const urls = modules.map(name => scriptUrl(embed, name, embedUrl));
     const sources = await Promise.all(urls.map(url => download(url, controller.signal)));
     for (let index = 0; index < 2; index++) {
-      if (sha256(sources[index]) !== FORMULA_HASHES[modules[index]]) throw new FormulaChangedError();
+      if (formulaSha256(modules[index], sources[index]) !== FORMULA_HASHES[modules[index]]) throw new FormulaChangedError();
     }
     const prices = parsePrices(sources[2]);
     validatePrices(prices, baseline);

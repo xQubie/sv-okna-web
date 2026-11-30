@@ -4,7 +4,6 @@
 	if (!P || !C) return;
 	var $ = function (id) { return document.getElementById(id); };
 	var SASH_TYPES = ['Глухая', 'Поворотная', 'Поворотно-откидная', 'Откидная'];
-	var GOUT = ['4', '4МФ', '4зак', '4мат'], GIN = ['4И', '4зак', '4мат'];
 	var originalPictures = window.SV_PICT;
 	var originalColors = window.PriceData.bundled.colors;
 	function remapPictures(prices) {
@@ -21,7 +20,8 @@
 		};
 	}
 	remapPictures(P);
-	var state = { type: 78, material: 'Сосна сращенная', cfg: 1, sashes: [], glass: '', gout: '4', gin: '4И', cin: 1, cout: 1, handle: 'Бронза', fanType: 0, fanH: 0, prof: 0, seal: 2 };
+	var state = { type: 78, material: 'Сосна сращенная', cfg: 1, sashes: [], glass: '', gout: '4', gin: '4И', cin: 1, cout: 1, handle: 'Бронза', fanType: 0, fanH: 0, prof: 0, seal: 2, ht: 1, gs: true, gd: true, bot: 0, rev: false, sw: null, swKey: '', big: 0 };
+	var lastR = null;
 	var SEALS = [['Белый', '#FFFFFF'], ['Коричневый', '#44322D'], ['Бежевый', '#D1BC8A'], ['Светло-серый', '#6B716F'], ['Темно-серый', '#474A50']];
 	function optionIndex(value, count, fallback) {
 		if (value === undefined || value === null || value === '') return fallback;
@@ -71,6 +71,29 @@
 		return res;
 	}
 
+	function stulpFix(i) {
+		var S = state.sashes, n = S.length, s = S[i], st = function (x) { return x && x.type === 7; };
+		if (s.type === 7 && n < 2) { s.type = 0; return; }
+		if (s.type === 7) {
+			if (i === 0 && !s.left) s.left = true; if (i === n - 1 && s.left) s.left = false;
+			var p = s.left ? S[i + 1] : S[i - 1]; if (p) { if (p.type !== 1 && p.type !== 2) p.type = 1; p.left = !s.left; }
+			return;
+		}
+		if (s.type === 1 || s.type === 2) { if (st(S[i - 1]) && s.left) S[i - 1].type = 0; if (st(S[i + 1]) && !s.left) S[i + 1].type = 0; }
+		else { if (st(S[i - 1]) && S[i - 1].left) S[i - 1].type = 0; if (st(S[i + 1]) && !S[i + 1].left) S[i + 1].type = 0; }
+	}
+	function engineConfig(config) {
+		return Object.assign({}, config, { sashes: config.sashes.map(function (s) {
+			return { type: s.type === 7 ? 1 : s.type, left: !!s.left, stulp: s.type === 7 };
+		}) });
+	}
+	function botOk(n) {
+		var S = state.sashes, open = S.length && S.every(function (s) { return s.type > 0; });
+		var pair = S.length === 2 && ((S[0].type === 7 && S[0].left && !S[1].left) || (S[1].type === 7 && !S[1].left && S[0].left));
+		return !n || (state.type === 78 && open && (S.length === 1 || pair));
+	}
+	function botOn() { return botOk(state.bot) ? state.bot : 0; }
+
 	function renderSashes() {
 		var box = $('svc-sashes'); box.innerHTML = '';
 		state.sashes.forEach(function (s, i) {
@@ -78,16 +101,28 @@
 			var b = document.createElement('b'); b.textContent = 'Створка ' + (i + 1); d.appendChild(b);
 			var l1 = document.createElement('label'); l1.textContent = 'Открывание';
 			var s1 = document.createElement('select');
-			opt(s1, SASH_TYPES.map(function (t, k) { return [k, t]; }), s.type);
-			s1.addEventListener('change', function () { s.type = +s1.value; if (s.type === 3) s.left = true; renderSashes(); update(); });
+			opt(s1, SASH_TYPES.map(function (t, k) { return [k, t]; }).concat(state.sashes.length > 1 ? [[7, 'Штульповая']] : []), s.type);
+			s1.addEventListener('change', function () { s.type = +s1.value; if (s.type === 3) s.left = true; stulpFix(i); renderSashes(); update(); });
 			l1.appendChild(s1); d.appendChild(l1);
-			if (s.type === 1 || s.type === 2) {
+			if (s.type === 1 || s.type === 2 || s.type === 7) {
 				var l2 = document.createElement('label'); l2.textContent = 'Петли';
 				var s2 = document.createElement('select');
 				opt(s2, [['1', 'Слева'], ['0', 'Справа']], s.left ? '1' : '0');
-				s2.addEventListener('change', function () { s.left = s2.value === '1'; update(); });
+				s2.addEventListener('change', function () { s.left = s2.value === '1'; stulpFix(i); renderSashes(); update(); });
 				l2.appendChild(s2); d.appendChild(l2);
 			}
+			// ширина по просвету — как в программе (cmbW1..4): 2-я — остаток (только чтение), у одной створки — не меняется
+			var l3 = document.createElement('label'); l3.textContent = 'Ширина, мм';
+			var w3 = document.createElement('input'); w3.type = 'number'; w3.id = 'svc-sw' + i; w3.step = 1; w3.inputMode = 'numeric'; w3.min = 1;
+			w3.readOnly = state.sashes.length < 2 || i === 1; if (w3.readOnly) w3.tabIndex = -1;
+			w3.addEventListener('change', function () {
+				if (w3.readOnly || !lastR) return;
+				var v = Number(w3.value);
+				if (!w3.value || !Number.isFinite(v)) { w3.value = lastR.sashWidths[i]; return; }
+				state.sw = lastR.sashWidths.slice(); state.sw[i] = Math.max(200, Math.round(v)); state.swKey = '';
+				update(); w3.value = lastR.sashWidths[i];
+			});
+			l3.appendChild(w3); d.appendChild(l3);
 			box.appendChild(d);
 		});
 	}
@@ -97,7 +132,16 @@
 		var mats = C.MATERIALS_BY_TYPE[state.type];
 		if (mats.indexOf(state.material) < 0) state.material = mats[0];
 		opt($('svc-material'), mats.map(function (m) { return [m, m]; }), state.material);
-		var gl = C.glassOptions(state.type);
+		renderGlass();
+	}
+	// стёкла как в программе: толщина — не меньше state.big (по наибольшему заполнению), формула — по толщинам наружного и внутреннего стекла; что не подходит — первое из списка
+	function renderGlass() {
+		var big = state.big || 4;
+		[['svc-gout', P.glassOut, 'gout'], ['svc-gin', P.glassIn, 'gin']].forEach(function (a) {
+			var l = C.glassList(a[1], big); if (l.indexOf(state[a[2]]) < 0) state[a[2]] = l[0];
+			opt($(a[0]), a[1].filter(function (g) { return g[3] >= big; }).map(function (g) { return [g[0], g[1].replace(/\.$/, '')]; }), state[a[2]]);
+		});
+		var gl = C.glassOptions(state.type, C.glassThick(P.glassOut, state.gout), C.glassThick(P.glassIn, state.gin));
 		if (gl.indexOf(state.glass) < 0) state.glass = gl[0];
 		opt($('svc-glass'), gl.map(function (g) { return [g, glassLabel(g)]; }), state.glass);
 	}
@@ -113,7 +157,8 @@
 		var GLASS = '#DFFAFC';
 		function R(x, y, w, h, fill, sw) { return '<rect x="' + x + '" y="' + y + '" width="' + Math.max(w, 0) + '" height="' + Math.max(h, 0) + '" fill="' + fill + '" stroke="' + LINE + '" stroke-width="' + (sw || 0.8) + '"/>'; }
 		function glass(x, y, w, h, bb) { return R(x, y, w, h, WOOD) + R(x + bb, y + bb, w - 2 * bb, h - 2 * bb, GLASS); }
-		function pane(x, y, cw, ch, type, left) { // type: 0 глухая, 1 П, 2 ПО, 3 О
+		function pane(x, y, cw, ch, type, left) {
+			var passive = type === 7; if (passive) type = 1; // type: 0 глухая, 1 П, 2 ПО, 3 О
 			var s2 = '', b = Math.max(4, Math.min(58 * k, cw / 4, ch / 4)), bb = Math.max(1.5, b * 0.28), gx, gy, gw, gh;
 			if (type) { // створка — коробка из бруса, внутри стекло со штапиком
 				s2 += R(x, y, cw, ch, WOOD);
@@ -130,14 +175,16 @@
 			}
 			if (type === 2 || type === 3) s2 += '<polyline points="' + gx + ',' + (gy + gh) + ' ' + (gx + gw / 2) + ',' + gy + ' ' + (gx + gw) + ',' + (gy + gh) + '" ' + Ls + '/>';
 			if (type) {
+				if (!passive && state.ht !== 0 && state.ht !== 2) {
 				// ручка с розеткой — как в программе (Drawing.vb subHandleDraw): розетка 66×30, рычаг 120×20, ось 30×20 мм
 				var hS = '" fill="' + IRON + '" stroke="#5A5A5A" stroke-width="0.4"/>';
-				var hr = function (rx0, ry0, rw, rh, rr) { return '<rect x="' + rx0 + '" y="' + ry0 + '" width="' + rw + '" height="' + rh + '" rx="' + rr + hS; };
+				var hr = function (rx0, ry0, rw, rh, rr) { return '<rect data-role="handle" x="' + rx0 + '" y="' + ry0 + '" width="' + rw + '" height="' + rh + '" rx="' + rr + hS; };
 				if (type === 3) { var hcx = x + cw / 2, hcy = y + 33 * k;
 					s2 += hr(hcx - 33 * k, hcy - 15 * k, 66 * k, 30 * k, 15 * k) + hr(hcx - 10 * k, hcy - 10 * k, 120 * k, 20 * k, 10 * k) + hr(hcx - 10 * k, hcy - 10 * k, 30 * k, 20 * k, 10 * k); }
 				else { var sh = ch / k, hh = sh < 467 ? 143 : sh < 697 ? 208 : sh < 877 ? 318 : sh < 1127 ? 418 : sh < 1377 ? 518 : sh < 1627 ? 618 : sh < 1737 ? 718 : sh < 2136 ? sh / 2 : 1068; // getHandleHeight
 					var hcx = left ? x + cw - 33 * k : x + 33 * k, hcy = Math.max(y + 40 * k, Math.min(y + ch - hh * k, y + ch - 115 * k));
 					s2 += hr(hcx - 15 * k, hcy - 33 * k, 30 * k, 66 * k, 15 * k) + hr(hcx - 10 * k, hcy - 10 * k, 20 * k, 120 * k, 10 * k) + hr(hcx - 10 * k, hcy - 10 * k, 20 * k, 30 * k, 10 * k); }
+				}
 				// петли — как в программе: снаружи створки, на стыке с рамой, у верхнего и нижнего края
 				var pw = 15 * k, pl = 100 * k; // петли: 15×100 мм в масштабе окна
 				if (type === 3) [x + 1, x + cw - pl - 1].forEach(function (px) { s2 += '<rect x="' + px + '" y="' + (y + ch + 0.5) + '" width="' + pl + '" height="' + pw + '" rx="0.8" fill="' + IRON + '" stroke="#5A5A5A" stroke-width="0.4"/>'; });
@@ -146,10 +193,18 @@
 			return s2;
 		}
 		var fan = r && r.fan ? r.fan.type : 0, yTop = f;
-		var sw = r ? r.sashWidths : [], inner = w - 2 * f, total = sw.reduce(function (a, b) { return a + b; }, 0) || 1;
-		var xs = [], x = f;
-		var gap = Math.max(3, 80 * k), avail = inner - gap * (state.sashes.length - 1);
-		state.sashes.forEach(function (s, i) { var cw = avail * (sw[i] || 1) / total; xs.push([x, cw]); x += cw + gap; });
+		var inner = w - 2 * f, axes = (r.axes || []).map(function (v) { return v * k; });
+		function gapAt(boundary) {
+			var left = state.sashes[boundary - 1], right = state.sashes[boundary];
+			if ((left && left.type === 7 && left.left) || (right && right.type === 7 && !right.left)) return 0;
+			return Math.max(2, ((r.debug.imp || [])[boundary] || state.type) * k);
+		}
+		var xs = state.sashes.map(function (s, i) {
+			var left = i ? axes[i - 1] + gapAt(i) / 2 : f;
+			var right = i < state.sashes.length - 1 ? axes[i] - gapAt(i + 1) / 2 : w - f;
+			return [left, Math.max(0, right - left)];
+		});
+		var gap = Math.max(3, 80 * k);
 		// наплав створки 25 мм (на импост — не больше, чем позволяет ширина импоста)
 		var OV = 25 * k, half = Math.max(0, (gap - 10 * k) / 2), one = Math.max(0, gap - 10 * k);
 		var gapH = Math.max(3, 80 * k), halfH = Math.max(0, (gapH - 10 * k) / 2); // горизонтальный импост под фрамугой шире — место для петель
@@ -164,17 +219,24 @@
 			yTop = yc + gapH / 2;
 		}
 		var ch = h - f - yTop;
+		function sideOverlap(open, boundary, neighborOpen) {
+			if (!open) return 0;
+			if (!boundary || boundary === state.sashes.length) return OV;
+			var available = Math.max(0, gapAt(boundary) - 10 * k);
+			return Math.min(OV, neighborOpen ? available / 2 : available);
+		}
 		state.sashes.forEach(function (s, i) { var o = !!s.type;
-			svg += P2(xs[i][0], yTop, xs[i][1], ch, s.type, s.left, i ? ov(o, !!state.sashes[i - 1].type) : ov(o), fan ? ovH(o, fanOpen) : ov(o), i < last ? ov(o, !!state.sashes[i + 1].type) : ov(o), ov(o)); });
+			svg += '<g data-role="sash" data-sash-index="' + i + '" data-sash-type="' + s.type + '">' + P2(xs[i][0], yTop, xs[i][1], ch, s.type, s.left, sideOverlap(o, i, i && !!state.sashes[i - 1].type), fan ? ovH(o, fanOpen) : ov(o), sideOverlap(o, i + 1, i < last && !!state.sashes[i + 1].type), ov(o)) + '</g>'; });
 		svg += '</svg>';
 		$('svc-draw').innerHTML = svg;
 	}
 
 	function renderFan(W, H) {
 		if (!$('svc-fan')) return;
-		var r0 = C.calc({ type: state.type, material: state.material, width: W, height: H, sashes: state.sashes, colorIn: 1, colorOut: 1,
-			glass: state.glass, glassOut: state.gout, glassIn: state.gin, handleColor: state.handle, quant: 1 }, P);
-		var fo = C.fanOptions(state.type, W, H, state.sashes.map(function (s) { return s.type; }), r0.sashWidths);
+		var base = window.svCalcOrder();
+		base.fan = {type:0,height:0}; base.colorIn = base.colorOut = 1; base.quant = 1; base.sashWidths = state.sw;
+		var r0 = C.calc(engineConfig(base), P);
+		var fo = C.fanOptions(state.type, W, H, state.sashes.map(function (s) { return s.type === 7 ? 1 : s.type; }), r0.sashWidths);
 		if (fo.types.indexOf(state.fanType) < 0) state.fanType = 0;
 		opt($('svc-fan'), fo.types.map(function (t) { return [t, C.FAN_TYPES[t]]; }), state.fanType);
 		var hs = fo.heights(state.fanType), hSel = $('svc-fanh');
@@ -189,27 +251,43 @@
 	}
 
 	// заказ для серверного пересчёта (/calc/api.php) и будущей корзины
-	window.svCalcOrder = function () { return { type: state.type, material: state.material, width: +$('svc-w').value, height: +$('svc-h').value, sashes: state.sashes.map(function (s) { return { type: s.type, left: !!s.left }; }), fan: { type: state.fanType, height: state.fanH }, colorIn: state.cin, colorOut: state.cout, glass: state.glass, glassOut: state.gout, glassIn: state.gin, handleColor: state.handle, profileColor: state.prof, sealColor: state.seal, quant: Math.max(1, +$('svc-q').value || 1), mnt: state.mnt || 0, dem: state.dem || 0 }; };
+	window.svCalcOrder = function () { return { type: state.type, material: state.material, width: +$('svc-w').value, height: +$('svc-h').value, sashes: state.sashes.map(function (s) { return { type: s.type, left: !!s.left }; }), fan: { type: state.fanType, height: state.fanH }, colorIn: state.cin, colorOut: state.cout, glass: state.glass, glassOut: state.gout, glassIn: state.gin, handleColor: state.handle, handleType: state.ht, profileColor: state.prof, sealColor: state.seal, sillGroove: state.gs, dripGroove: state.gd, noDrip: botOn() === 1, lowSill: botOn() >= 2, brassSill: botOn() === 3, reverseBead: !!state.rev, sashWidths: state.sw && lastR ? lastR.sashWidths.slice() : undefined, quant: Math.max(1, +$('svc-q').value || 1), mnt: state.mnt || 0, dem: state.dem || 0 }; };
 	function update() {
 		var W = +$('svc-w').value, H = +$('svc-h').value, Q = Math.max(1, +$('svc-q').value || 1);
 		var okSize = W >= 400 && W <= 4200 && H >= 400 && H <= 4200;
 		var maxCfg = okSize ? C.allowedConfigs(state.type, W) : 4;
 		[].forEach.call($('svc-cfg').querySelectorAll('button'), function (b) { b.disabled = +b.dataset.v > maxCfg; });
-		if (state.cfg > maxCfg) { state.cfg = maxCfg; state.sashes = defaultSashes(state.cfg, state.sashes.slice(0, state.cfg)); renderSashes(); }
+		if (state.cfg > maxCfg) { state.cfg = maxCfg; state.sashes = defaultSashes(state.cfg, state.sashes.slice(0, state.cfg)); state.sashes.forEach(function (s, i) { if (s.type === 7) stulpFix(i); }); renderSashes(); }
 		setPressed($('svc-cfg'), state.cfg);
 		var warn = [];
 		if (!(W >= 400 && W <= 4200) || !(H >= 400 && H <= 4200)) {
 			$('svc-one').textContent = '—'; $('svc-total').textContent = ''; $('svc-info').textContent = ''; if ($('svc-bar-price')) $('svc-bar-price').textContent = '—';
 			$('svc-warn').innerHTML = '<div class="svc__warn">Ширина и высота — от 400 до 4200 мм.</div>'; if (withMnt) $('svc-mntres').hidden = true;
-			$('svc-draw').innerHTML = ''; $('svc-draw').style.display = 'none'; return;
+			$('svc-draw').innerHTML = ''; $('svc-draw').style.display = 'none'; lastR = null; return;
 		}
 		renderFan(W, H);
-		var r = C.calc({ type: state.type, material: state.material, width: W, height: H, sashes: state.sashes, fan: { type: state.fanType, height: state.fanH },
-			colorIn: state.cin, colorOut: state.cout, glass: state.glass, glassOut: state.gout, glassIn: state.gin,
-			handleColor: state.handle, quant: Q, profileColor: state.prof }, P);
+		var calcR = function () {
+			var config = window.svCalcOrder(); config.sashWidths = state.sw;
+			return C.calc(engineConfig(config), P);
+		}, r = calcR();
+		var swk = W + '|' + state.cfg + '|' + r.impSum;
+		if (state.sw && (!r.sashCustom || (state.swKey && state.swKey !== swk))) { state.sw = null; renderFan(W, H); r = calcR(); }
+		if (state.sw) state.swKey = swk;
+		if (r.bigGlass !== state.big) {
+			if (state.big) { state.gout = C.glassList(P.glassOut, r.bigGlass)[0]; state.gin = C.glassList(P.glassIn, r.bigGlass)[0]; }
+			state.big = r.bigGlass; renderGlass(); r = calcR();
+		}
+		lastR = r;
+		r.sashWidths.forEach(function (v, i) { var field = $('svc-sw' + i); if (field) field.value = v; });
 		var blank = !state.sashes.some(function (s) { return Number(s.type) > 0; }) && r.fan.type !== 2 && r.fan.type !== 4;
 		$('svc-seal').disabled = blank;
 		$('svc-prof').disabled = blank && state.type !== 78;
+		$('svc-botbox').hidden = state.type !== 78;
+		[1,2,3].forEach(function (n) { $('svc-bot').options[n].disabled = !botOk(n); });
+		$('svc-bot').value = botOn();
+		$('svc-gs').disabled = $('svc-gd').disabled = botOn() >= 2;
+		$('svc-rev').disabled = $('svc-ht').disabled = blank;
+		$('svc-handle').disabled = blank || !state.ht;
 		$('svc-one').textContent = fmt(r.one);
 		if ($('svc-bar-price')) $('svc-bar-price').textContent = Q > 1 ? fmt(r.total) : fmt(r.one);
 		$('svc-total').textContent = Q > 1 ? 'Итого за ' + Q + ' шт: ' + fmt(r.total) : '';
@@ -263,11 +341,10 @@
 	}
 
 	// инициализация
-	opt($('svc-gout'), P.glassOut.filter(function (g) { return GOUT.indexOf(g[0]) >= 0; }).map(function (g) { return [g[0], g[1].replace(/\.$/, '')]; }), state.gout);
-	opt($('svc-gin'), P.glassIn.filter(function (g) { return GIN.indexOf(g[0]) >= 0; }).map(function (g) { return [g[0], g[1].replace(/\.$/, '')]; }), state.gin);
 	var colors = P.colors.map(function (c, i) { return [i + 1, c[0]]; });
 	opt($('svc-cin'), colors, state.cin); opt($('svc-cout'), colors, state.cout);
 	opt($('svc-handle'), C.HANDLE_COLORS.filter(function (h) { return h !== 'Шампань'; }).map(function (h) { return [h, h]; }), state.handle);
+	opt($('svc-ht'), C.HANDLE_TYPES.map(function (label, index) { return [index, label]; }), state.ht);
 	autoProf(); autoSeal();
 	opt($('svc-prof'), P.profile.map(function (row, index) { return [index, row[0]]; }), state.prof);
 	opt($('svc-seal'), SEALS.map(function (row, index) { return [index, row[0]]; }), state.seal);
@@ -278,8 +355,8 @@
 	$('svc-cfg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || b.disabled) return; state.cfg = +b.dataset.v; state.sashes = defaultSashes(state.cfg); renderSashes(); update(); });
 	$('svc-material').addEventListener('change', function (e) { state.material = e.target.value; update(); });
 	$('svc-glass').addEventListener('change', function (e) { state.glass = e.target.value; update(); });
-	$('svc-gout').addEventListener('change', function (e) { state.gout = e.target.value; renderType(); update(); });
-	$('svc-gin').addEventListener('change', function (e) { state.gin = e.target.value; renderType(); update(); });
+	$('svc-gout').addEventListener('change', function (e) { state.gout = e.target.value; renderGlass(); update(); });
+	$('svc-gin').addEventListener('change', function (e) { state.gin = e.target.value; renderGlass(); update(); });
 	$('svc-cin').addEventListener('change', function (e) {
 		var value = +e.target.value, both = state.cout === state.cin;
 		state.cin = value;
@@ -289,6 +366,11 @@
 	$('svc-cout').addEventListener('change', function (e) { state.cout = +e.target.value; autoProf(); update(); });
 	$('svc-prof').addEventListener('change', function (e) { state.prof = optionIndex(e.target.value, P.profile.length, automaticProfile()); update(); });
 	$('svc-seal').addEventListener('change', function (e) { state.seal = optionIndex(e.target.value, SEALS.length, automaticSeal()); update(); });
+	$('svc-ht').addEventListener('change', function (e) { state.ht = optionIndex(e.target.value, C.HANDLE_TYPES.length, 1); update(); });
+	$('svc-gs').addEventListener('change', function (e) { state.gs = e.target.checked; update(); });
+	$('svc-gd').addEventListener('change', function (e) { state.gd = e.target.checked; update(); });
+	$('svc-rev').addEventListener('change', function (e) { state.rev = e.target.checked; update(); });
+	$('svc-bot').addEventListener('change', function (e) { state.bot = optionIndex(e.target.value, 4, 0); update(); });
 	$('svc-handle').addEventListener('change', function (e) { state.handle = e.target.value; update(); });
 	['svc-w', 'svc-h', 'svc-q'].forEach(function (id) { $(id).addEventListener('input', update); });
 	$('svc-fan').addEventListener('change', function (e) { state.fanType = +e.target.value; state.fanH = 0; update(); });
@@ -314,24 +396,31 @@
 	// Mobile integration: restore a configuration and return one calculated item.
 	window.formatSetWindow = function (order) {
 		state.type = order.type; state.material = order.material;
-		state.sashes = order.sashes.map(function (s) { return {type:s.type,left:s.left}; });
+		state.sashes = order.sashes.map(function (s) { return {type:s.type,left:!!s.left}; });
+		state.sashes.forEach(function (s, i) { if (s.type === 7) stulpFix(i); });
 		state.cfg = state.sashes.length; state.glass = order.glass;
-		state.gout = order.glassOut; state.gin = order.glassIn;
+		state.gout = order.glassOut; state.gin = order.glassIn; state.big = 0; lastR = null;
 		state.cin = order.colorIn; state.cout = order.colorOut; state.handle = order.handleColor;
+		state.ht = optionIndex(order.handleType, C.HANDLE_TYPES.length, 1);
+		state.gs = order.sillGroove !== false; state.gd = order.dripGroove !== false; state.rev = order.reverseBead === true;
+		state.bot = order.brassSill ? 3 : order.lowSill ? 2 : order.noDrip ? 1 : 0;
+		state.sw = Array.isArray(order.sashWidths) && order.sashWidths.length === state.cfg && order.sashWidths.every(function (v) { return Number.isFinite(v); }) ? order.sashWidths.slice() : null;
+		state.swKey = '';
 		state.fanType = order.fan.type; state.fanH = order.fan.height;
 		state.mnt = order.mnt; state.dem = order.dem;
 		state.prof = optionIndex(order.profileColor, P.profile.length, automaticProfile());
 		state.seal = optionIndex(order.sealColor, SEALS.length, automaticSeal());
 		var fields = {w:order.width,h:order.height,q:order.quant,gout:state.gout,gin:state.gin,
-			cin:state.cin,cout:state.cout,handle:state.handle,mont:state.mnt,dem:state.dem,prof:state.prof,seal:state.seal};
+			cin:state.cin,cout:state.cout,handle:state.handle,ht:state.ht,mont:state.mnt,dem:state.dem,prof:state.prof,seal:state.seal,bot:botOn()};
 		Object.keys(fields).forEach(function (key) { $('svc-' + key).value = fields[key]; });
+		$('svc-gs').checked = state.gs; $('svc-gd').checked = state.gd; $('svc-rev').checked = state.rev;
 		renderType(); renderSashes(); update();
 	};
 	window.formatGetWindow = function () {
 		var o = window.svCalcOrder();
-		var result = C.calc(o, P), labor = montage(o.width, o.height);
+		var result = C.calc(engineConfig(o), P), labor = montage(o.width, o.height);
 		return { config: o, one: result.one, goods: result.total, mount: labor.m * o.quant, demo: labor.d * o.quant,
-			svg: $('svc-draw').innerHTML, warnings: result.warnings, profileName: P.profile[o.profileColor][0], sealName: SEALS[o.sealColor][0], finish: P.colors[o.colorIn - 1][0] + ' / ' + P.colors[o.colorOut - 1][0] };
+			svg: $('svc-draw').innerHTML, sashWidths: result.sashWidths.slice(), warnings: result.warnings, profileName: P.profile[o.profileColor][0], sealName: SEALS[o.sealColor][0], finish: P.colors[o.colorIn - 1][0] + ' / ' + P.colors[o.colorOut - 1][0] };
 	};
 
 	window.formatUpdatePrices = function (prices, config) {
