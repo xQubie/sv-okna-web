@@ -3,7 +3,8 @@
 	var P = window.SV_PRICES, C = window.SvCalc;
 	if (!P || !C) return;
 	var $ = function (id) { return document.getElementById(id); };
-	var SASH_TYPES = ['Глухая', 'Поворотная', 'Поворотно-откидная', 'Откидная'];
+	var SASH_TYPES = C.SASH_TYPES;
+	var PAIR = {7:[1,2],9:[8],11:[10]};
 	var originalPictures = window.SV_PICT;
 	var originalColors = window.PriceData.bundled.colors;
 	function remapPictures(prices) {
@@ -20,7 +21,7 @@
 		};
 	}
 	remapPictures(P);
-	var state = { type: 78, material: 'Сосна сращенная', cfg: 1, sashes: [], glass: '', gout: '4', gin: '4И', cin: 1, cout: 1, handle: 'Бронза', fanType: 0, fanH: 0, prof: 0, seal: 2, ht: 1, gs: true, gd: true, bot: 0, rev: false, sw: null, swKey: '', big: 0 };
+	var state = { type: 78, material: 'Сосна сращенная', cfg: 1, sashes: [], glass: '', gout: '4', gin: '4И', cin: 1, cout: 1, handle: 'Бронза', fanType: 0, fanH: 0, prof: 0, seal: 2, ht: 1, du: 0, dd: 1, gs: true, gd: true, bot: 0, rev: false, sw: null, swKey: '', big: 0 };
 	var lastR = null;
 	var SEALS = [['Белый', '#FFFFFF'], ['Коричневый', '#44322D'], ['Бежевый', '#D1BC8A'], ['Светло-серый', '#6B716F'], ['Темно-серый', '#474A50']];
 	function optionIndex(value, count, fallback) {
@@ -65,34 +66,40 @@
 		var res = [];
 		for (var i = 0; i < n; i++) {
 			var t = old && old[i] ? old[i].type : (n === 1 ? 0 : (i === n - 1 ? 2 : (i === 0 ? 2 : 0)));
-			res.push({ type: t, left: old && old[i] ? old[i].left : (n > 1 && i === 0) });
+			res.push({ type: t, left: old && old[i] ? old[i].left : (n > 1 && i === 0), h: old && old[i] ? old[i].h : undefined });
 		}
 		if (!old && n === 2) { res[0] = { type: 2, left: true }; res[1] = { type: 1, left: false }; }
 		return res;
 	}
 
 	function stulpFix(i) {
-		var S = state.sashes, n = S.length, s = S[i], st = function (x) { return x && x.type === 7; };
-		if (s.type === 7 && n < 2) { s.type = 0; return; }
-		if (s.type === 7) {
+		var S = state.sashes, n = S.length, s = S[i];
+		if (PAIR[s.type] && n < 2) { s.type = 0; delete s.h; return; }
+		if (PAIR[s.type]) {
 			if (i === 0 && !s.left) s.left = true; if (i === n - 1 && s.left) s.left = false;
-			var p = s.left ? S[i + 1] : S[i - 1]; if (p) { if (p.type !== 1 && p.type !== 2) p.type = 1; p.left = !s.left; }
+			var p = s.left ? S[i + 1] : S[i - 1]; if (p) { if (PAIR[s.type].indexOf(p.type) < 0) { p.type = PAIR[s.type][0]; delete p.h; } p.left = !s.left; }
 			return;
 		}
-		if (s.type === 1 || s.type === 2) { if (st(S[i - 1]) && s.left) S[i - 1].type = 0; if (st(S[i + 1]) && !s.left) S[i + 1].type = 0; }
-		else { if (st(S[i - 1]) && S[i - 1].left) S[i - 1].type = 0; if (st(S[i + 1]) && !S[i + 1].left) S[i + 1].type = 0; }
+		[i - 1, i + 1].forEach(function (j) { var q = S[j]; if (!q || !PAIR[q.type] || q.left !== (j < i)) return; if (PAIR[q.type].indexOf(s.type) < 0 || s.left === q.left) { q.type = 0; delete q.h; } });
 	}
+	// портальные рядом — пара: левая сдвигается влево, правая вправо (как в программе), третья подряд — глухая
+	function portalFix() { var S = state.sashes; for (var k = 0; k + 1 < S.length; k++) if (S[k].type === 6 && S[k + 1].type === 6) { if (S[k + 2] && S[k + 2].type === 6) S[k + 2].type = 0; S[k].left = true; S[k + 1].left = false; k++; } }
+	function hasH(s) { return s.type === 4 || s.type === 5 || s.type > 7; } // высота форточки / верха двери
 	function engineConfig(config) {
 		return Object.assign({}, config, { sashes: config.sashes.map(function (s) {
-			return { type: s.type === 7 ? 1 : s.type, left: !!s.left, stulp: s.type === 7 };
+			return { type: s.type === 7 ? 1 : s.type, left: !!s.left, stulp: !!PAIR[s.type], h: s.h };
 		}) });
 	}
-	function botOk(n) {
-		var S = state.sashes, open = S.length && S.every(function (s) { return s.type > 0; });
-		var pair = S.length === 2 && ((S[0].type === 7 && S[0].left && !S[1].left) || (S[1].type === 7 && !S[1].left && S[0].left));
-		return !n || (state.type === 78 && open && (S.length === 1 || pair));
-	}
+	function botOk(n) { var open = state.sashes.length && state.sashes.every(function (s) { return s.type > 0 && !isFort(s) && s.type !== 6; }); /* у створок с форточкой и портальной — нет */ var S = state.sashes, pair = S.length === 2 && ((PAIR[S[0].type] && S[0].left && !S[1].left) || (PAIR[S[1].type] && !S[1].left && S[0].left)); return !n || (state.type === 78 && open && (S.length === 1 || pair)); } // пороги — только без вертикального импоста: одна створка или две со штульпом
 	function botOn() { return botOk(state.bot) ? state.bot : 0; }
+	function typeOk(i, t) { return !lastR || C.typeOk(state.type, lastR.downHeight, lastR.sashWidths, i, t); }
+	function fortOk(i) { return !lastR || C.fortOptions(state.type, lastR.downHeight, 4, lastR.sashWidths[i]).ok; }
+	function isFort(s) { return s.type === 4 || s.type === 5; }
+	function renderHandleTypes() {
+		var types = C.handleTypes(state.sashes.map(function (s) { return s.type; }));
+		if (types.indexOf(state.ht) < 0) state.ht = state.ht > 3 && types.indexOf(6) >= 0 ? 6 : 1;
+		opt($('svc-ht'), types.map(function (type) { return [type, C.HANDLE_TYPES[type]]; }), state.ht);
+	}
 
 	function renderSashes() {
 		var box = $('svc-sashes'); box.innerHTML = '';
@@ -101,13 +108,13 @@
 			var b = document.createElement('b'); b.textContent = 'Створка ' + (i + 1); d.appendChild(b);
 			var l1 = document.createElement('label'); l1.textContent = 'Открывание';
 			var s1 = document.createElement('select');
-			opt(s1, SASH_TYPES.map(function (t, k) { return [k, t]; }).concat(state.sashes.length > 1 ? [[7, 'Штульповая']] : []), s.type);
-			s1.addEventListener('change', function () { s.type = +s1.value; if (s.type === 3) s.left = true; stulpFix(i); renderSashes(); update(); });
+			opt(s1, SASH_TYPES.map(function (t, k) { return [k, t]; }).filter(function (row) { var type = row[0]; if (type === s.type || type < 4) return true; if (type === 7) return state.sashes.length > 1; if (type === 4 || type === 5) return fortOk(i); return typeOk(i, type); }), s.type);
+			s1.addEventListener('change', function () { var previous = s.type; s.type = +s1.value; if (s.type === 3) s.left = true; if (!hasH(s) || (previous > 7) !== (s.type > 7) || isFort(s) !== (previous === 4 || previous === 5)) delete s.h; stulpFix(i); portalFix(); renderSashes(); update(); });
 			l1.appendChild(s1); d.appendChild(l1);
-			if (s.type === 1 || s.type === 2 || s.type === 7) {
-				var l2 = document.createElement('label'); l2.textContent = 'Петли';
+			if (s.type === 1 || s.type === 2 || s.type === 6 || s.type > 6 || isFort(s)) {
+				var l2 = document.createElement('label'); l2.textContent = s.type === 6 ? 'Направление сдвига' : 'Петли';
 				var s2 = document.createElement('select');
-				opt(s2, [['1', 'Слева'], ['0', 'Справа']], s.left ? '1' : '0');
+				opt(s2, s.type === 6 ? [['1', 'Влево'], ['0', 'Вправо']] : [['1', 'Слева'], ['0', 'Справа']], s.left ? '1' : '0');
 				s2.addEventListener('change', function () { s.left = s2.value === '1'; stulpFix(i); renderSashes(); update(); });
 				l2.appendChild(s2); d.appendChild(l2);
 			}
@@ -123,6 +130,20 @@
 				update(); w3.value = lastR.sashWidths[i];
 			});
 			l3.appendChild(w3); d.appendChild(l3);
+			if (hasH(s)) {
+				var heightLabel = document.createElement('label'); heightLabel.textContent = isFort(s) ? 'Высота форточки, мм' : 'Высота верха, мм';
+				var heightField = document.createElement('input'); heightField.type = 'number'; heightField.id = 'svc-fh' + i;
+				heightField.step = 1; heightField.min = 1; heightField.inputMode = 'numeric'; if (s.h) heightField.value = s.h;
+				heightField.addEventListener('change', function () {
+					var value = Math.round(Number(heightField.value));
+					if (value > 0 && Number.isFinite(value)) {
+						s.h = value;
+						[state.sashes[i - 1], state.sashes[i + 1]].forEach(function (other) { if (other && s.type > 7 && other.type > 7 && (PAIR[other.type] || PAIR[s.type]) && other.left !== s.left) other.h = value; });
+					}
+					update();
+				});
+				heightLabel.appendChild(heightField); d.appendChild(heightLabel);
+			}
 			box.appendChild(d);
 		});
 	}
@@ -156,22 +177,40 @@
 		// стиль чертежа как в программе: светлый брус, тонкие линии, стекло со штапиком, чёрные петли и ручки
 		var GLASS = '#DFFAFC';
 		function R(x, y, w, h, fill, sw) { return '<rect x="' + x + '" y="' + y + '" width="' + Math.max(w, 0) + '" height="' + Math.max(h, 0) + '" fill="' + fill + '" stroke="' + LINE + '" stroke-width="' + (sw || 0.8) + '"/>'; }
-		function glass(x, y, w, h, bb) { return R(x, y, w, h, WOOD) + R(x + bb, y + bb, w - 2 * bb, h - 2 * bb, GLASS); }
-		function pane(x, y, cw, ch, type, left) {
-			var passive = type === 7; if (passive) type = 1; // type: 0 глухая, 1 П, 2 ПО, 3 О
-			var s2 = '', b = Math.max(4, Math.min(58 * k, cw / 4, ch / 4)), bb = Math.max(1.5, b * 0.28), gx, gy, gw, gh;
+		function panel(x, y, width, height, filling) {
+			width = Math.max(0, width); height = Math.max(0, height);
+			var result = '<g data-role="filling" data-filling="' + filling + '">' + R(x, y, width, height, filling === 0 ? GLASS : filling === 1 ? '#F2F0E9' : WOOD);
+			if ((filling === 2 || filling === 3) && width > 4 && height > 4) { var inset = Math.min(8, width / 5, height / 5); result += R(x + inset, y + inset, width - 2 * inset, height - 2 * inset, WOOD, filling === 3 ? 1.2 : .6); }
+			if (filling === 4) for (var offset = Math.max(3, 60 * k); offset < height; offset += Math.max(3, 60 * k)) result += '<path d="M' + x + ' ' + (y + offset) + 'h' + width + '" stroke="' + LINE + '" stroke-width=".5"/>';
+			return result + '</g>';
+		}
+		function glass(x, y, width, height, bb, filling) {
+			var result = R(x, y, width, height, WOOD), px = x + bb, py = y + bb, pw = Math.max(0, width - 2 * bb), ph = Math.max(0, height - 2 * bb);
+			if (filling && typeof filling === 'object') {
+				var bar = Math.min(78 * k, ph / 3), split = Math.max(py + bar / 2, Math.min(filling.y, py + ph - bar / 2));
+				result += panel(px, py, pw, split - py - bar / 2, filling.top) + R(px, split - bar / 2, pw, bar, WOOD) + panel(px, split + bar / 2, pw, py + ph - split - bar / 2, filling.bottom);
+			} else result += panel(px, py, pw, ph, Number(filling) || 0);
+			return result;
+		}
+		function pane(x, y, cw, ch, type, left, filling) {
+			var passive = !!PAIR[type], portal = type === 6, entrance = type > 9; if (passive || type > 7 || portal) type = 1;
+			var s2 = '', b = Math.max(4, Math.min(58 * k * (entrance ? 1.5 : 1), cw / 4, ch / 4)), bb = Math.max(1.5, b * 0.28), gx, gy, gw, gh;
 			if (type) { // створка — коробка из бруса, внутри стекло со штапиком
 				s2 += R(x, y, cw, ch, WOOD);
-				s2 += glass(x + b, y + b, cw - 2 * b, ch - 2 * b, bb);
+				s2 += glass(x + b, y + b, cw - 2 * b, ch - 2 * b, bb, filling);
 				gx = x + b + bb; gy = y + b + bb; gw = cw - 2 * (b + bb); gh = ch - 2 * (b + bb);
 			} else {
-				s2 += glass(x, y, cw, ch, bb);
+				s2 += glass(x, y, cw, ch, bb, filling);
 				gx = x + bb; gy = y + bb; gw = cw - 2 * bb; gh = ch - 2 * bb;
 			}
 			var Ls = 'stroke="#5F6F70" stroke-width="0.7" fill="none"';
-			if (type === 1 || type === 2) {
+			if (!portal && (type === 1 || type === 2)) {
 				var hx = left ? gx + gw : gx, ox = left ? gx : gx + gw;
 				s2 += '<polyline points="' + ox + ',' + gy + ' ' + hx + ',' + (gy + gh / 2) + ' ' + ox + ',' + (gy + gh) + '" ' + Ls + '/>';
+			}
+			if (portal) {
+				var arrowY = gy + gh / 2, startX = gx + gw * .25, endX = gx + gw * .75, arrowX = left ? startX : endX, arrowSize = Math.min(6, gw / 8, gh / 8);
+				s2 += '<path data-role="portal-arrow" d="M' + startX + ' ' + arrowY + 'H' + endX + 'M' + (arrowX + (left ? arrowSize : -arrowSize)) + ' ' + (arrowY - arrowSize) + 'L' + arrowX + ' ' + arrowY + 'l' + (left ? arrowSize : -arrowSize) + ' ' + arrowSize + '" ' + Ls + '/>';
 			}
 			if (type === 2 || type === 3) s2 += '<polyline points="' + gx + ',' + (gy + gh) + ' ' + (gx + gw / 2) + ',' + gy + ' ' + (gx + gw) + ',' + (gy + gh) + '" ' + Ls + '/>';
 			if (type) {
@@ -185,10 +224,12 @@
 					var hcx = left ? x + cw - 33 * k : x + 33 * k, hcy = Math.max(y + 40 * k, Math.min(y + ch - hh * k, y + ch - 115 * k));
 					s2 += hr(hcx - 15 * k, hcy - 33 * k, 30 * k, 66 * k, 15 * k) + hr(hcx - 10 * k, hcy - 10 * k, 20 * k, 120 * k, 10 * k) + hr(hcx - 10 * k, hcy - 10 * k, 20 * k, 30 * k, 10 * k); }
 				}
+				if (!portal) {
 				// петли — как в программе: снаружи створки, на стыке с рамой, у верхнего и нижнего края
 				var pw = 15 * k, pl = 100 * k; // петли: 15×100 мм в масштабе окна
 				if (type === 3) [x + 1, x + cw - pl - 1].forEach(function (px) { s2 += '<rect x="' + px + '" y="' + (y + ch + 0.5) + '" width="' + pl + '" height="' + pw + '" rx="0.8" fill="' + IRON + '" stroke="#5A5A5A" stroke-width="0.4"/>'; });
 				else { var hx0 = left ? x - pw - 0.5 : x + cw + 0.5; [y + 1, y + ch - pl - 1].forEach(function (py) { s2 += '<rect x="' + hx0 + '" y="' + py + '" width="' + pw + '" height="' + pl + '" rx="0.8" fill="' + IRON + '" stroke="#5A5A5A" stroke-width="0.4"/>'; }); }
+				}
 			}
 			return s2;
 		}
@@ -196,7 +237,7 @@
 		var inner = w - 2 * f, axes = (r.axes || []).map(function (v) { return v * k; });
 		function gapAt(boundary) {
 			var left = state.sashes[boundary - 1], right = state.sashes[boundary];
-			if ((left && left.type === 7 && left.left) || (right && right.type === 7 && !right.left)) return 0;
+			if ((left && PAIR[left.type] && left.left) || (right && PAIR[right.type] && !right.left)) return 0;
 			return Math.max(2, ((r.debug.imp || [])[boundary] || state.type) * k);
 		}
 		var xs = state.sashes.map(function (s, i) {
@@ -210,7 +251,7 @@
 		var gapH = Math.max(3, 80 * k), halfH = Math.max(0, (gapH - 10 * k) / 2); // горизонтальный импост под фрамугой шире — место для петель
 		var ovH = function (open, nb) { return !open ? 0 : Math.min(OV, nb ? halfH : gapH - 10 * k); };
 		var ov = function (open, nb) { return !open ? 0 : nb === undefined ? OV : Math.min(OV, nb ? half : one); };
-		var P2 = function (x0, y0, w0, h0, tp, lf, l, t, rr, bb) { return pane(x0 - l, y0 - t, w0 + l + rr, h0 + t + bb, tp, lf); };
+		var P2 = function (x0, y0, w0, h0, tp, lf, l, t, rr, bb, filling) { return pane(x0 - l, y0 - t, w0 + l + rr, h0 + t + bb, tp, lf, filling); };
 		var mainOpen = state.sashes.some(function (s) { return s.type; }), fanOpen = fan === 2 || fan === 4, last = state.sashes.length - 1;
 		if (fan) {
 			var yc = r.fan.yc * k, fh = Math.max(yc - f - gapH / 2, 4);
@@ -226,7 +267,20 @@
 			return Math.min(OV, neighborOpen ? available / 2 : available);
 		}
 		state.sashes.forEach(function (s, i) { var o = !!s.type;
-			svg += '<g data-role="sash" data-sash-index="' + i + '" data-sash-type="' + s.type + '">' + P2(xs[i][0], yTop, xs[i][1], ch, s.type, s.left, sideOverlap(o, i, i && !!state.sashes[i - 1].type), fan ? ovH(o, fanOpen) : ov(o), sideOverlap(o, i + 1, i < last && !!state.sashes[i + 1].type), ov(o)) + '</g>'; });
+			svg += '<g data-role="sash" data-sash-index="' + i + '" data-sash-type="' + s.type + '">';
+			var leftOverlap = sideOverlap(o, i, i && !!state.sashes[i - 1].type), rightOverlap = sideOverlap(o, i + 1, i < last && !!state.sashes[i + 1].type);
+			var impFort = state.type + (state.type === 70 ? 30 : 0);
+			if (isFort(s)) {
+				var axisY = (state.type + r.fan.height + r.fan.imp + r.fortH[i] + impFort / 2) * k;
+				var splitGap = Math.min(impFort * k, ch / 3), topHeight = Math.max(0, axisY - splitGap / 2 - yTop), lowerY = axisY + splitGap / 2;
+				svg += '<g data-role="fort">' + P2(xs[i][0], yTop, xs[i][1], topHeight, 1, s.left, leftOverlap, fan ? ovH(o, fanOpen) : ov(o), rightOverlap, 0) + '</g>';
+				svg += P2(xs[i][0], lowerY, xs[i][1], Math.max(0, h - f - lowerY), s.type === 4 ? 1 : 0, s.left, s.type === 4 ? leftOverlap : 0, 0, s.type === 4 ? rightOverlap : 0, s.type === 4 ? ov(o) : 0);
+			} else {
+				var filling = s.type > 7 ? {top:state.du, bottom:r.doorDown, y:(state.type + r.fan.height + r.fan.imp + r.doorH[i] + impFort / 2) * k} : undefined;
+				svg += P2(xs[i][0], yTop, xs[i][1], ch, s.type, s.left, leftOverlap, fan ? ovH(o, fanOpen) : ov(o), rightOverlap, ov(o), filling);
+			}
+			svg += '</g>';
+		});
 		svg += '</svg>';
 		$('svc-draw').innerHTML = svg;
 	}
@@ -251,13 +305,13 @@
 	}
 
 	// заказ для серверного пересчёта (/calc/api.php) и будущей корзины
-	window.svCalcOrder = function () { return { type: state.type, material: state.material, width: +$('svc-w').value, height: +$('svc-h').value, sashes: state.sashes.map(function (s) { return { type: s.type, left: !!s.left }; }), fan: { type: state.fanType, height: state.fanH }, colorIn: state.cin, colorOut: state.cout, glass: state.glass, glassOut: state.gout, glassIn: state.gin, handleColor: state.handle, handleType: state.ht, profileColor: state.prof, sealColor: state.seal, sillGroove: state.gs, dripGroove: state.gd, noDrip: botOn() === 1, lowSill: botOn() >= 2, brassSill: botOn() === 3, reverseBead: !!state.rev, sashWidths: state.sw && lastR ? lastR.sashWidths.slice() : undefined, quant: Math.max(1, +$('svc-q').value || 1), mnt: state.mnt || 0, dem: state.dem || 0 }; };
+	window.svCalcOrder = function () { return { type: state.type, material: state.material, width: +$('svc-w').value, height: +$('svc-h').value, sashes: state.sashes.map(function (s) { return hasH(s) ? { type: s.type, left: !!s.left, h: s.h } : { type: s.type, left: !!s.left }; }), doorUp: state.du, doorDown: state.dd, fan: { type: state.fanType, height: state.fanH }, colorIn: state.cin, colorOut: state.cout, glass: state.glass, glassOut: state.gout, glassIn: state.gin, handleColor: state.handle, handleType: state.ht, profileColor: state.prof, sealColor: state.seal, sillGroove: state.gs, dripGroove: state.gd, noDrip: botOn() === 1, lowSill: botOn() >= 2, brassSill: botOn() === 3, reverseBead: !!state.rev, sashWidths: state.sw && lastR ? lastR.sashWidths.slice() : undefined, quant: Math.max(1, +$('svc-q').value || 1), mnt: state.mnt || 0, dem: state.dem || 0 }; };
 	function update() {
 		var W = +$('svc-w').value, H = +$('svc-h').value, Q = Math.max(1, +$('svc-q').value || 1);
 		var okSize = W >= 400 && W <= 4200 && H >= 400 && H <= 4200;
 		var maxCfg = okSize ? C.allowedConfigs(state.type, W) : 4;
 		[].forEach.call($('svc-cfg').querySelectorAll('button'), function (b) { b.disabled = +b.dataset.v > maxCfg; });
-		if (state.cfg > maxCfg) { state.cfg = maxCfg; state.sashes = defaultSashes(state.cfg, state.sashes.slice(0, state.cfg)); state.sashes.forEach(function (s, i) { if (s.type === 7) stulpFix(i); }); renderSashes(); }
+		if (state.cfg > maxCfg) { state.cfg = maxCfg; state.sashes = defaultSashes(state.cfg, state.sashes.slice(0, state.cfg)); state.sashes.forEach(function (s, i) { if (PAIR[s.type]) stulpFix(i); }); renderSashes(); }
 		setPressed($('svc-cfg'), state.cfg);
 		var warn = [];
 		if (!(W >= 400 && W <= 4200) || !(H >= 400 && H <= 4200)) {
@@ -265,6 +319,7 @@
 			$('svc-warn').innerHTML = '<div class="svc__warn">Ширина и высота — от 400 до 4200 мм.</div>'; if (withMnt) $('svc-mntres').hidden = true;
 			$('svc-draw').innerHTML = ''; $('svc-draw').style.display = 'none'; lastR = null; return;
 		}
+		renderHandleTypes();
 		renderFan(W, H);
 		var calcR = function () {
 			var config = window.svCalcOrder(); config.sashWidths = state.sw;
@@ -273,6 +328,20 @@
 		var swk = W + '|' + state.cfg + '|' + r.impSum;
 		if (state.sw && (!r.sashCustom || (state.swKey && state.swKey !== swk))) { state.sw = null; renderFan(W, H); r = calcR(); }
 		if (state.sw) state.swKey = swk;
+		var availability = '', invalidType = false;
+		state.sashes.forEach(function (s, i) {
+			[4,6,8,9].forEach(function (type) { availability += C.typeOk(state.type, r.downHeight, r.sashWidths, i, type) ? 1 : 0; });
+			if ((hasH(s) || s.type === 6) && !C.typeOk(state.type, r.downHeight, r.sashWidths, i, s.type)) { s.type = 0; delete s.h; invalidType = true; }
+		});
+		if (invalidType) {
+			state.sashes.forEach(function (s, i) { stulpFix(i); }); portalFix(); renderHandleTypes(); renderFan(W, H); r = calcR();
+		}
+		state.sashes.forEach(function (s, i) { if (isFort(s)) s.h = r.fortH[i]; else if (s.type > 7) s.h = r.doorH[i]; });
+		lastR = r;
+		if (invalidType || availability !== state.fk) { state.fk = availability; renderSashes(); }
+		state.sashes.forEach(function (s, i) { var field = $('svc-fh' + i); if (field && hasH(s)) field.value = s.h; });
+		$('svc-doorbox').hidden = !state.sashes.some(function (s) { return s.type > 7; });
+		$('svc-du').value = state.du; $('svc-dd').value = r.doorDown; $('svc-dd').disabled = r.doorDown === 4 && state.dd !== 4;
 		if (r.bigGlass !== state.big) {
 			if (state.big) { state.gout = C.glassList(P.glassOut, r.bigGlass)[0]; state.gin = C.glassList(P.glassIn, r.bigGlass)[0]; }
 			state.big = r.bigGlass; renderGlass(); r = calcR();
@@ -344,7 +413,8 @@
 	var colors = P.colors.map(function (c, i) { return [i + 1, c[0]]; });
 	opt($('svc-cin'), colors, state.cin); opt($('svc-cout'), colors, state.cout);
 	opt($('svc-handle'), C.HANDLE_COLORS.filter(function (h) { return h !== 'Шампань'; }).map(function (h) { return [h, h]; }), state.handle);
-	opt($('svc-ht'), C.HANDLE_TYPES.map(function (label, index) { return [index, label]; }), state.ht);
+	opt($('svc-du'), C.DOOR_UPS.map(function (label, index) { return [index, label]; }), state.du);
+	opt($('svc-dd'), C.DOOR_DOWNS.map(function (label, index) { return [index, label]; }), state.dd);
 	autoProf(); autoSeal();
 	opt($('svc-prof'), P.profile.map(function (row, index) { return [index, row[0]]; }), state.prof);
 	opt($('svc-seal'), SEALS.map(function (row, index) { return [index, row[0]]; }), state.seal);
@@ -366,6 +436,8 @@
 	$('svc-cout').addEventListener('change', function (e) { state.cout = +e.target.value; autoProf(); update(); });
 	$('svc-prof').addEventListener('change', function (e) { state.prof = optionIndex(e.target.value, P.profile.length, automaticProfile()); update(); });
 	$('svc-seal').addEventListener('change', function (e) { state.seal = optionIndex(e.target.value, SEALS.length, automaticSeal()); update(); });
+	$('svc-du').addEventListener('change', function (e) { state.du = optionIndex(e.target.value, C.DOOR_UPS.length, 0); update(); });
+	$('svc-dd').addEventListener('change', function (e) { state.dd = optionIndex(e.target.value, C.DOOR_DOWNS.length, 1); update(); });
 	$('svc-ht').addEventListener('change', function (e) { state.ht = optionIndex(e.target.value, C.HANDLE_TYPES.length, 1); update(); });
 	$('svc-gs').addEventListener('change', function (e) { state.gs = e.target.checked; update(); });
 	$('svc-gd').addEventListener('change', function (e) { state.gd = e.target.checked; update(); });
@@ -396,8 +468,10 @@
 	// Mobile integration: restore a configuration and return one calculated item.
 	window.formatSetWindow = function (order) {
 		state.type = order.type; state.material = order.material;
-		state.sashes = order.sashes.map(function (s) { return {type:s.type,left:!!s.left}; });
-		state.sashes.forEach(function (s, i) { if (s.type === 7) stulpFix(i); });
+		state.sashes = order.sashes.map(function (s) { return {type:s.type,left:!!s.left,h:hasH(s) && Number.isFinite(s.h) && s.h > 0 ? s.h : undefined}; });
+		state.sashes.forEach(function (s, i) { if (PAIR[s.type]) stulpFix(i); });
+		portalFix(); state.fk = '';
+		state.du = optionIndex(order.doorUp, C.DOOR_UPS.length, 0); state.dd = optionIndex(order.doorDown, C.DOOR_DOWNS.length, 1);
 		state.cfg = state.sashes.length; state.glass = order.glass;
 		state.gout = order.glassOut; state.gin = order.glassIn; state.big = 0; lastR = null;
 		state.cin = order.colorIn; state.cout = order.colorOut; state.handle = order.handleColor;
@@ -420,7 +494,7 @@
 		var o = window.svCalcOrder();
 		var result = C.calc(engineConfig(o), P), labor = montage(o.width, o.height);
 		return { config: o, one: result.one, goods: result.total, mount: labor.m * o.quant, demo: labor.d * o.quant,
-			svg: $('svc-draw').innerHTML, sashWidths: result.sashWidths.slice(), warnings: result.warnings, profileName: P.profile[o.profileColor][0], sealName: SEALS[o.sealColor][0], finish: P.colors[o.colorIn - 1][0] + ' / ' + P.colors[o.colorOut - 1][0] };
+			svg: $('svc-draw').innerHTML, sashWidths: result.sashWidths.slice(), fortHeights: result.fortH.slice(), doorHeights: result.doorH.slice(), doorDown: result.doorDown, warnings: result.warnings, profileName: P.profile[o.profileColor][0], sealName: SEALS[o.sealColor][0], finish: P.colors[o.colorIn - 1][0] + ' / ' + P.colors[o.colorOut - 1][0] };
 	};
 
 	window.formatUpdatePrices = function (prices, config) {

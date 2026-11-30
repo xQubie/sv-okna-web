@@ -8,8 +8,8 @@ const ORIGIN = 'https://svokna.com';
 const MAX_RESPONSE_BYTES = 512_000;
 const REQUEST_TIMEOUT_MS = 8_000;
 const FORMULA_HASHES = {
-  engine: '5bd0b173ca255cde9fce72241c92b700ea314b3d0e9214cb029ffc534d8f88fe',
-  ui: '95cdce3ac80bf9e6587c5e344537e73c33b2b0d81ad8d21b83f17621dbfd6621'
+  engine: '762a493f7a330305628b5ddbfb10448b439195953a7d5a7732aed442e5677dac',
+  ui: 'dabae8358101a453c7fcba08242a95db134c8b74b038cd3b170a1da55d4b0a20'
 };
 const TABLE_COLUMNS = { colors: 4, glassOut: 4, glassIn: 4, profile: 5, handles: 3, hinges: 2 };
 let bundledPrices;

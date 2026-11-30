@@ -4,8 +4,8 @@
 window.PriceData = (() => {
   const storageKey = "svokna-web-calculator:prices:v1";
   const bundled = structuredClone(window.SV_PRICES);
-  const bundledVersion = "cf508da6a74a238f104385cf8322463645dec3b480fbce6d2c37ded4d063eee1";
-  const formulas = Object.freeze({engine:"5bd0b173ca255cde9fce72241c92b700ea314b3d0e9214cb029ffc534d8f88fe",ui:"95cdce3ac80bf9e6587c5e344537e73c33b2b0d81ad8d21b83f17621dbfd6621"});
+  const bundledVersion = "884f158b684a5c58fa86a742a7e2faaea907a807c980ba78653ac40ce570f24d";
+  const formulas = Object.freeze({engine:"762a493f7a330305628b5ddbfb10448b439195953a7d5a7732aed442e5677dac",ui:"dabae8358101a453c7fcba08242a95db134c8b74b038cd3b170a1da55d4b0a20"});
   const compatible = value => value?.engine === formulas.engine && value?.ui === formulas.ui;
   const finitePrice = value => Number.isFinite(value) && value >= 0 && value <= 1e8;
   function validate(prices) {

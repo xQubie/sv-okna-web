@@ -381,7 +381,7 @@ window.mobileBack = () => {
 const form = by("calc-form");
 const defaultWindowConfig = {
   ...clone(window.svCalcOrder()), width:1000, height:1000, quant:1,
-  sashes:[{type:0,left:false}], fan:{type:0,height:0}, handleColor:"Бронза", handleType:1, sillGroove:true, dripGroove:true,
+  sashes:[{type:0,left:false}], fan:{type:0,height:0}, handleColor:"Бронза", handleType:1, doorUp:0, doorDown:1, sillGroove:true, dripGroove:true,
   noDrip:false, lowSill:false, brassSill:false, reverseBead:false, sashWidths:undefined, mnt:0, dem:0
 };
 let dimensionFrame = 0;
@@ -479,16 +479,22 @@ function snapshotItem() {
   item.colorInside = prices.prices.colors[item.config.colorIn-1][0];
   item.colorOutside = prices.prices.colors[item.config.colorOut-1][0];
   const config = item.config;
-  const sashNames = {0:"глухая",1:"поворотная",2:"поворотно-откидная",3:"откидная",7:"штульповая"};
-  item.sashDescription = config.sashes.map((s,i) => (i+1) + ": " + sashNames[s.type] + ([1,2,7].includes(s.type) ? (s.left ? ", петли слева" : ", петли справа") : "")).join("; ");
+  const sashNames = window.SvCalc.SASH_TYPES;
+  item.sashDescription = config.sashes.map((s,i) => (i+1) + ": " + (sashNames[s.type] || "Глухая").toLocaleLowerCase("ru-RU") +
+    (s.type === 6 ? (s.left ? ", сдвиг влево" : ", сдвиг вправо") : [1,2,4,5,7,8,9,10,11].includes(s.type) ? (s.left ? ", петли слева" : ", петли справа") : "") +
+    ([4,5].includes(s.type) ? ", высота форточки " + s.h + " мм" : s.type > 7 ? ", высота верха " + s.h + " мм" : "")
+  ).join("; ");
   const opens = config.sashes.some(sash => Number(sash.type) > 0) || [2,4].includes(Number(config.fan.type));
   const handleType = config.handleType ?? 1;
   const handleColor = 'Цвет «'+config.handleColor+'»';
+  const hinges = config.sashes.some(sash => Number(sash.type) > 0 && Number(sash.type) !== 6) || [2,4].includes(Number(config.fan.type));
+  item.hasGlass = Boolean(config.fan.type) || config.sashes.some(sash => sash.type < 8) || config.doorUp === 0 || item.doorDown === 0;
   item.hardwareSpecs = opens ? [
-    handleType === 0 ? ["Ручки","Без ручек"] : ["Ручка металлическая",handleColor + (handleType === 2 ? ", с обратной стороны" : handleType === 3 ? ", с двух сторон" : "")],
-    ["Петли",handleColor]
+    handleType === 0 ? ["Ручки","Без ручек"] : [handleType === 4 ? "Нажимной гарнитур" : handleType === 6 ? "Замок с личинкой" : "Ручка металлическая",handleColor + (handleType === 2 ? ", с обратной стороны" : handleType === 3 ? ", с двух сторон" : "")],
+    ...(hinges ? [["Петли",handleColor]] : [])
   ] : [];
   item.additionalSpecs = [
+    ...(config.sashes.some(sash => sash.type > 7) ? [["Заполнение двери", "Верх: " + window.SvCalc.DOOR_UPS[config.doorUp] + "; низ: " + window.SvCalc.DOOR_DOWNS[item.doorDown]]] : []),
     ...(Number(config.type) === 78 ? [["Низ коробки",config.brassSill ? "Латунный порог" : config.lowSill ? "Низкий порог" : config.noDrip ? "Без водоотводного профиля" : "С водоотводным профилем"]] : []),
     ["Пазы",config.lowSill ? "Не применяются при пороге" : "Под подоконник: " + (config.sillGroove ? "есть" : "нет") + "; под слив: " + (config.dripGroove ? "есть" : "нет")],
     ...(opens ? [["Штапик",config.reverseBead ? "Снаружи (обратная обгонка)" : "Внутри"]] : []),
@@ -718,7 +724,7 @@ function proposalHtml() {
       ["Отделка",finish],
       ...(item.profileName && (Number(config.type) === 78 || hasHardware) ? [["Профиль отлива / FP",item.profileName]] : []),
       ...(item.sealName && hasHardware ? [["Уплотнитель",item.sealName]] : []),
-      ["Стеклопакет",glassType+" ("+glassFormula+")"],
+      ...(item.hasGlass !== false ? [["Стеклопакет",glassType+" ("+glassFormula+")"]] : []),
       ["Створки",item.sashDescription],
       ...(config.fan.type ? [["Фрамуга",["","глухая","открывная","глухая раздельная","открывная раздельная"][config.fan.type]+", "+config.fan.height+" мм"]] : []),
       ...(Array.isArray(item.hardwareSpecs) ? item.hardwareSpecs : hasHardware ? [["Ручка металлическая",'Цвет «'+config.handleColor+'»'], ["Петли",'Цвет «'+config.handleColor+'»']] : []),
