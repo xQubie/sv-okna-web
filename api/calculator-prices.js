@@ -8,10 +8,10 @@ const ORIGIN = 'https://svokna.com';
 const MAX_RESPONSE_BYTES = 512_000;
 const REQUEST_TIMEOUT_MS = 8_000;
 const FORMULA_HASHES = {
-  engine: '762a493f7a330305628b5ddbfb10448b439195953a7d5a7732aed442e5677dac',
-  ui: 'dabae8358101a453c7fcba08242a95db134c8b74b038cd3b170a1da55d4b0a20'
+  engine: '6116d599b12df84a8ec16aeae273b461f122e2eccdcd52b531f401a1bd0ece38',
+  ui: '653caec38d5f37ad549e14e361cb7abd1be683cb85b3ed482b76db95ac9bfb7c'
 };
-const TABLE_COLUMNS = { colors: 4, glassOut: 4, glassIn: 4, profile: 5, handles: 3, hinges: 2 };
+const TABLE_COLUMNS = { colors: 4, glassOut: 4, glassIn: 4, profile: 6, handles: 3, hinges: 2, grilling: 6 };
 let bundledPrices;
 
 class FormulaChangedError extends Error {}
@@ -109,11 +109,16 @@ function validRow(name, row) {
     case 'glassIn':
       return text(row[0]) && text(row[1]) && amount(row[2]) && amount(row[3]) && row[3] > 0;
     case 'profile':
-      return text(row[0]) && row.slice(1,4).every(amount) && typeof row[4] === 'string' && /^#[a-f0-9]{6}$/i.test(row[4]);
+      return text(row[0]) && row.slice(1,4).every(amount) && typeof row[4] === 'string' && /^#[a-f0-9]{6}$/i.test(row[4])
+        && Number.isInteger(row[5]) && [1, 5, 7].includes(row[5]);
     case 'handles':
       return Number.isInteger(row[0]) && row[0] >= 0 && row[0] <= 1000 && text(row[1]) && amount(row[2]);
     case 'hinges':
       return text(row[0]) && amount(row[1]);
+    case 'grilling':
+      return text(row[0]) && text(row[1]) && amount(row[2])
+        && row.slice(3,5).every(value => Number.isInteger(value) && value >= 1 && value <= 1000)
+        && (row[5] === null || (Number.isInteger(row[5]) && row[5] >= 0 && row[5] <= 0xFFFFFF));
     default:
       return false;
   }
@@ -137,7 +142,7 @@ function validatePrices(prices, baseline) {
     if (rows.length < baseline[name].length || baseline[name].some(row => !keys.has(row[0]))) {
       throw new PriceSchemaError('Existing price identifiers changed.');
     }
-    if ((name === 'colors' || name === 'profile') && baseline[name].some((row, index) => rows[index][0] !== row[0])) {
+    if (['colors', 'profile', 'hinges', 'grilling'].includes(name) && baseline[name].some((row, index) => rows[index][0] !== row[0])) {
       throw new PriceSchemaError('Indexed price table reordered.');
     }
   }

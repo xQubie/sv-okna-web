@@ -382,7 +382,8 @@ const form = by("calc-form");
 const defaultWindowConfig = {
   ...clone(window.svCalcOrder()), width:1000, height:1000, quant:1,
   sashes:[{type:0,left:false}], fan:{type:0,height:0}, handleColor:"Бронза", handleType:1, doorUp:0, doorDown:1, sillGroove:true, dripGroove:true,
-  noDrip:false, lowSill:false, brassSill:false, reverseBead:false, sashWidths:undefined, mnt:0, dem:0
+  noDrip:false, lowSill:false, brassSill:false, aluSill:false, reverseBead:false,
+  bead:0, hingeType:0, hingeColor:"Бронза", hingeColorAuto:true, profileFP:true, fanNet:false, netColor:1, netColorAuto:true, falseHor:1, falseVert:1, falseFanHor:1, falseFanVert:1, falseType:3, sashWidths:undefined, mnt:0, dem:0
 };
 let dimensionFrame = 0;
 function dimensions() {
@@ -491,13 +492,19 @@ function snapshotItem() {
   item.hasGlass = Boolean(config.fan.type) || config.sashes.some(sash => sash.type < 8) || config.doorUp === 0 || item.doorDown === 0;
   item.hardwareSpecs = opens ? [
     handleType === 0 ? ["Ручки","Без ручек"] : [handleType === 4 ? "Нажимной гарнитур" : handleType === 6 ? "Замок с личинкой" : "Ручка металлическая",handleColor + (handleType === 2 ? ", с обратной стороны" : handleType === 3 ? ", с двух сторон" : "")],
-    ...(hinges ? [["Петли",handleColor]] : [])
+    ...(hinges ? [["Петли",item.hingeTypeName + ", цвет «" + config.hingeColor + "»"]] : [])
   ] : [];
+  const netSashes = config.sashes.flatMap((s,index) => s.net ? [index+1] : []);
+  const net = netSashes.length || config.fanNet;
+  const falseSelected = [config.falseHor,config.falseVert,...(config.fan.type ? [config.falseFanHor,config.falseFanVert] : [])].some(value => value > 1);
   item.additionalSpecs = [
+    ...(net ? [["Москитные сетки",(netSashes.length ? "Створки: " + netSashes.join(", ") + "; " : "") + (config.fanNet ? "Фрамуга; " : "") + "цвет «" + item.netColorName + "»"]] : []),
+    ...(falseSelected ? [["Фальшпереплёт",item.falseName + "; основное поле: " + config.falseHor + " × " + config.falseVert + (config.fan.type ? "; фрамуга: " + config.falseFanHor + " × " + config.falseFanVert : "") + (item.falseApplied ? "" : " (нет допустимых делений)")]] : []),
+    ["FP-профиль",config.profileFP ? "Есть" : "Нет"],
     ...(config.sashes.some(sash => sash.type > 7) ? [["Заполнение двери", "Верх: " + window.SvCalc.DOOR_UPS[config.doorUp] + "; низ: " + window.SvCalc.DOOR_DOWNS[item.doorDown]]] : []),
-    ...(Number(config.type) === 78 ? [["Низ коробки",config.brassSill ? "Латунный порог" : config.lowSill ? "Низкий порог" : config.noDrip ? "Без водоотводного профиля" : "С водоотводным профилем"]] : []),
+    ...(Number(config.type) === 78 ? [["Низ коробки",config.aluSill ? "Алюминиевый порог" : config.brassSill ? "Латунный порог" : config.lowSill ? "Низкий порог" : config.noDrip ? "Без водоотводного профиля" : "С водоотводным профилем"]] : []),
     ["Пазы",config.lowSill ? "Не применяются при пороге" : "Под подоконник: " + (config.sillGroove ? "есть" : "нет") + "; под слив: " + (config.dripGroove ? "есть" : "нет")],
-    ...(opens ? [["Штапик",config.reverseBead ? "Снаружи (обратная обгонка)" : "Внутри"]] : []),
+    ...(Number(config.type) === 78 || opens ? [["Штапик",(Number(config.type) === 78 ? item.beadName + ", " : "") + (config.reverseBead && opens ? "Снаружи (обратная обгонка)" : "Внутри")]] : []),
     ...(config.sashes.length > 1 ? [["Ширины створок",item.sashWidths.map((value,index) => (index+1) + ": " + value + " мм").join("; ") + " (по просвету)"]] : [])
   ];
   return item;
@@ -605,6 +612,15 @@ function configForCurrentPrices(item) {
   if (typeof item.profileName === "string" && item.profileName) {
     config.profileColor = prices.profile.findIndex(row => row[0] === item.profileName);
     if (config.profileColor < 0) throw Error("Профиль изделия отсутствует в новом прайсе. Выберите его заново.");
+  }
+  if (typeof item.netColorName === "string" && item.netColorName && config.netColorAuto !== true) {
+    const index = prices.profile.findIndex(row => row[0] === item.netColorName);
+    if (index < 1) throw Error("Цвет сетки отсутствует в новом прайсе. Выберите его заново.");
+    config.netColor = index - 1;
+  }
+  if (typeof item.falseName === "string" && item.falseName) {
+    config.falseType = prices.grilling.findIndex(row => row[0] === item.falseName);
+    if (config.falseType < 0) throw Error("Вид фальшпереплёта отсутствует в новом прайсе. Выберите его заново.");
   }
   return config;
 }
@@ -722,7 +738,7 @@ function proposalHtml() {
     const hasHardware = config.sashes.some(sash => Number(sash.type) > 0) || [2,4].includes(Number(config.fan.type));
     const specs = [
       ["Отделка",finish],
-      ...(item.profileName && (Number(config.type) === 78 || hasHardware) ? [["Профиль отлива / FP",item.profileName]] : []),
+      ...(item.profileName && ((config.profileFP ?? Number(config.type) === 78) || hasHardware) ? [["Профиль отлива / FP",item.profileName]] : []),
       ...(item.sealName && hasHardware ? [["Уплотнитель",item.sealName]] : []),
       ...(item.hasGlass !== false ? [["Стеклопакет",glassType+" ("+glassFormula+")"]] : []),
       ["Створки",item.sashDescription],

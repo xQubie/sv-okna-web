@@ -71,10 +71,12 @@
 <div class="material-row"><label>Порода дерева<select id="svc-material"></select></label><label class="quantity">Количество<input id="svc-q" type="number" inputmode="numeric" min="1" max="99" step="1" value="1" required></label></div>
 <div class="configuration-sections"><div class="details-content">
 <fieldset><legend>Створки</legend><div id="svc-cfg" class="svc__seg" role="group" aria-label="Количество створок"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button></div><div id="svc-sashes"></div><div id="svc-doorbox" class="svc__row" hidden><label>Верх двери<select id="svc-du"></select></label><label>Низ двери<select id="svc-dd"></select></label></div></fieldset>
-<fieldset><legend>Стеклопакет</legend><label>Формула<select id="svc-glass"></select></label><div class="svc__row"><label>Стекло снаружи<select id="svc-gout"></select></label><label>Стекло внутри<select id="svc-gin"></select></label></div></fieldset>
+<fieldset><legend>Стеклопакет</legend><label id="svc-beadbox">Форма штапика<select id="svc-bead"></select></label><label>Формула<select id="svc-glass"></select></label><div class="svc__row"><label>Стекло снаружи<select id="svc-gout"></select></label><label>Стекло внутри<select id="svc-gin"></select></label></div></fieldset>
 <fieldset><legend>Отделка</legend><div class="svc__row"><label>Цвет внутри<select id="svc-cin"></select></label><label>Цвет снаружи<select id="svc-cout"></select></label></div></fieldset>
 <fieldset><legend>Ручки</legend><div class="svc__row"><label>Тип ручек<select id="svc-ht"></select></label><label>Цвет ручек<select id="svc-handle"></select></label></div><div class="checkbox-field"><input id="svc-rev" type="checkbox"><label for="svc-rev">Обратная обгонка (штапик снаружи)</label></div></fieldset>
-<fieldset><legend>Профиль и уплотнитель</legend><label id="svc-botbox">Низ коробки<select id="svc-bot"><option value="0">С водоотводным профилем</option><option value="1">Без водоотводного профиля</option><option value="2">Низкий порог</option><option value="3">Латунный порог</option></select></label><div class="svc__row"><label>Цвет профиля отлива / FP<select id="svc-prof"></select></label><label>Цвет уплотнителя<select id="svc-seal"></select></label></div></fieldset>
+<fieldset><legend>Петли</legend><div class="svc__row"><label>Тип петель<select id="svc-hg"></select></label><label>Цвет петель<select id="svc-hgc"></select></label></div></fieldset>
+<fieldset><legend>Профиль и уплотнитель</legend><div class="checkbox-field"><input id="svc-fp" type="checkbox"><label for="svc-fp">FP-профиль</label></div><label id="svc-botbox">Низ коробки<select id="svc-bot"><option value="0">С водоотводным профилем</option><option value="1">Без водоотводного профиля</option><option value="2">Низкий порог</option><option value="3">Латунный порог</option><option value="4">Алюминиевый порог</option></select></label><div class="svc__row"><label>Цвет профиля отлива / FP<select id="svc-prof"></select></label><label>Цвет уплотнителя<select id="svc-seal"></select></label></div><label id="svc-ncbox">Цвет москитной сетки<select id="svc-nc"></select></label></fieldset>
+<fieldset><legend>Фальшпереплёт</legend><div class="svc__row"><label>Делений по высоте<select id="svc-flh"></select></label><label>Делений по ширине<select id="svc-flw"></select></label></div><label id="svc-fltbox">Вид фальшпереплёта<select id="svc-flt"></select></label></fieldset>
 <fieldset id="svc-groove"><legend>Пазы нижнего бруса</legend><div class="checkbox-field"><input id="svc-gs" type="checkbox" checked><label for="svc-gs">Паз под подоконник</label></div><div class="checkbox-field"><input id="svc-gd" type="checkbox" checked><label for="svc-gd">Паз под слив</label></div></fieldset>
 </div></div>
 </form>
@@ -134,11 +136,11 @@
   <svg class="price-gate-icon" aria-hidden="true"><use href="#icon-refresh"/></svg>
   <h2>Проверяем актуальность цен</h2>
 </div></div>
-<script src="js/calculator/prices.js?v=13"></script>
-<script src="js/calculator/price-data.js?v=13"></script>
+<script src="js/calculator/prices.js?v=14"></script>
+<script src="js/calculator/price-data.js?v=14"></script>
 <script src="js/calculator/colors.js"></script>
-<script src="js/calculator/engine.js?v=13"></script>
-<script src="js/calculator/ui.js?v=13"></script>
+<script src="js/calculator/engine.js?v=14"></script>
+<script src="js/calculator/ui.js?v=14"></script>
 <script src="js/calculator/dimension-inputs.js"></script>
 <script src="js/calculator/brand-assets.js"></script>
 <script src="js/calculator/messenger-assets.js"></script>
@@ -148,8 +150,8 @@
 <script src="js/calculator/export-png.js?v=4"></script>
 <script src="js/calculator/price-gate.js?v=11"></script>
 <script src="js/calculator/browser-adapter.js?v=5"></script>
-<script src="js/calculator/app.js?v=13"></script>
-<script src="js/calculator/offline-shell.js?v=13"></script>
+<script src="js/calculator/app.js?v=14"></script>
+<script src="js/calculator/offline-shell.js?v=14"></script>
 </body>
 </html>
 

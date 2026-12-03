@@ -17,9 +17,15 @@
 	var HANDLE_COLORS = ['Белый', 'Коричневый', 'Бронза', 'Серебро', 'Титан', 'Шампань'];
 	var HANDLE_TYPES = ['Нет', 'Есть', 'С обратной стороны', 'С двух сторон', 'Нажимной гарнитур', 'Нажимной гарнитур от личинки', 'Замок с личинкой']; // как в программе (dicHandleTypes); у окна — 0–3, у двери — 0–4 и 6, у портальной — 0–3 и 6 (objWin.HandleTypes)
 	var SASH_TYPES = ['Глухая', 'Поворотная', 'Поворотно-откидная', 'Откидная', 'С форточкой', 'Форточка/Глухая', 'Портальная', 'Штульповая', 'Балконная дверь', 'Балконная дверь штульповая', 'Входная дверь', 'Входная дверь штульповая']; // objWin dicSashTypes
+	var BEADS = ['Софтлайн', 'Рим', 'Венеция']; // штапик (RunProc.arrBead, без «Калевки»): только у ЕВРО; цена GP_Q × 1; 1,5; 2 (objWin.Price)
 	var DOOR_UPS = ['Стеклопакет', 'Сэндвич', 'Имитация филенки', 'Филенка'], DOOR_DOWNS = ['Стеклопакет', 'Сэндвич', 'Имитация филенки', 'Филенка', 'Заполнение брусом']; // заполнение верха и низа двери (objWin.DoorUps / DoorDowns)
 	var LOCK_K = [0, 1.5, 6, 20, 5], FILL_S = [0, 1000, 10000, 13000, 0]; // замки (LOCK_Q × …) и заполнения двери (SND_S, IMM_S, FLN_S), руб.
 	function isDoor(t) { return t > 7; }
+	// петли (как в программе — dicHingeTypes, objWin.HingeTypes / HingeColors): MACO — всегда; с дверью — «Усиленные», у ЕВРО ещё «ВАКА» («Скрытые» не предлагаются)
+	var HINGE_TYPES = ['MACO', 'Скрытые', 'Усиленные', 'ВАКА'];
+	function hingeTypes(T, types) { return types.some(isDoor) ? (T === EURO ? [0, 2, 3] : [0, 2]) : [0]; }
+	// цвета петель: у портальной — белый и коричневый; MACO — белый…титан; усиленные — белый, коричневый; ВАКА — белый…серебро; выбранного нет — последний
+	function hingeColors(hg, portal) { var C = HANDLE_COLORS; return portal ? C.slice(0, 2) : (hg === 2 ? C.slice(0, 2) : (hg === 3 ? C.slice(0, 4) : C.slice(0, 5))); }
 	// типы ручек: у окна с дверью — и дверные, у окна с портальной — и замок с личинкой (objWin.HandleTypes)
 	function handleTypes(types) { return types.some(isDoor) ? [0, 1, 2, 3, 4, 6] : (types.indexOf(6) >= 0 ? [0, 1, 2, 3, 6] : [0, 1, 2, 3]); }
 
@@ -34,7 +40,7 @@
 	function choose(i, list) { return list[i - 1]; }             // VB Choose (1-based)
 
 	// формулы стеклопакета по толщинам наружного и внутреннего стекла, как в программе (objWin.Glasss); первая — по умолчанию
-	function glassOptions(timber, tOut, tIn) {
+	function glassOptions(timber, tOut, tIn, ft) {
 		tOut = tOut || 4; tIn = tIn || 4;
 		var k = ['', 'Ar', 'TSS', 'TSS Ar'];
 		function one(f) { return k.map(function (x) { return '-' + f + x + '-'; }); }
@@ -44,7 +50,7 @@
 			if (tIn > 4 && tOut > 4) return two(18 - tOut, 6, 16 - tIn);
 			return two(18 - tOut, 4, 18 - tIn);
 		}
-		if (tIn > 4 || tOut > 4) return one(28 - tOut - tIn);
+		if ((ft == null ? 3 : ft) > 4 || tIn > 4 || tOut > 4) return one(28 - tOut - tIn); // фальшпереплёт внутри стеклопакета (вид > 4) — только однокамерный
 		return one(28 - tOut - tIn).concat(two(12 - tOut, 4, 12 - tIn).slice(0, 2));
 	}
 	// толщина стекла по коду (P.glassOut / P.glassIn: [код, название, цена за м², толщина])
@@ -70,11 +76,15 @@
 	function tooSmall(h, w) { return h < MIN_SASH_HEIGHT || w < MIN_SASH_HEIGHT; } // почему не прошла sashCheck: мала (иначе — велика)
 
 	/**
-	 * Какие типы створки доступны (objWin.SashTypes) — только для тех, что в программе зависят от размера: 4, 5 (форточка), 6 (портальная), 8–11 (двери).
+	 * Какие типы створки доступны по размеру (objWin.SashTypes): 1, 2 — створка открывается (funSashCheck по высоте и ширине), 3 (откидная) — то же с шириной вместо высоты,
+	 * 7 (штульповая) — как 1 и соседняя створка открывается, 4, 5 (форточка), 6 (портальная), 8–11 (двери); 0 (глухая) — всегда.
 	 * DH — высота по просвету под фрамугой (DownHeight), sw — ширины створок по просвету, i — номер створки с 0.
 	 */
 	function typeOk(T, DH, sw, i, t) {
 		var w = sw[i];
+		if (t === 1 || t === 2) return sashCheck(DH, w);
+		if (t === 3) return sashCheck(w, DH);
+		if (t === 7) return sashCheck(DH, w) && [i - 1, i + 1].some(function (j) { return j >= 0 && j < sw.length && sashCheck(DH, sw[j]); });
 		if (t === 4 || t === 5) return sashCheck((DH - impFort(T)) / 2, w);
 		if (t === 6) return sashCheck(DH, w) && DH > 840 && DH < 2450 && w > 620 && w < 1650 && DH / w < 2.5;
 		if (t > 7) return sashCheck(DH, w) && DH > MIN_DOOR_HEIGHT && (t === 8 || t === 10 || sw.length > 1);
@@ -147,6 +157,7 @@
 			if (a === 6 && b === 6) v = 56; // две портальные рядом — без импоста
 			if (!dir[i] && dir[i + 1] && b !== 0 && b !== 3 && a !== 0 && a !== 3) v += D_TIMBER * (euro ? 1 : 2);
 			if (!euro && b !== 0 && b !== 3 && a !== 0 && a !== 3 && dir[i] === dir[i + 1]) v += D_TIMBER;
+			if ((o.hingeType | 0) > 1 && !dir[i]) v += D_TIMBER; // усиленные петли и ВАКА: импост шире, если у левой створки петли справа (objWin.subChangeWidth)
 			imp[i] = v;
 		}
 		if (cfg === 3 && euro && imp[1] !== imp[2] && imp[1] !== 56 && imp[2] !== 56) { imp[1] = Math.max(imp[1], imp[2]); imp[2] = imp[1]; }
@@ -185,6 +196,44 @@
 			var x = T;
 			for (var j = 1; j < k; j++) x += sw[j] + ig[j];
 			return x + sw[k] + ig[k] / 2;
+		}
+
+		// --- фальшпереплёты (objWin.arrFalse): FH — ширина бруска (P.grilling, ЕВРО / ОСВ); деления по высоте и ширине — у створок (falseHor / falseVert) и у фрамуги (falseFanHor / falseFanVert)
+		// оси брусков — от левого верхнего угла окна (как в программе: у фрамуги — по светлому проёму её створки, у створок — по DownHeight и ширинам по просвету)
+		var FT = o.falseType == null ? 3 : o.falseType | 0, GR = (P.grilling || [])[FT], FH = GR ? +GR[euro ? 3 : 4] : 0;
+		var nH = Math.max(1, o.falseHor | 0), nV = Math.max(1, o.falseVert | 0), nFH = Math.max(1, o.falseFanHor | 0), nFV = Math.max(1, o.falseFanVert | 0);
+		var blankExist = false; for (i = 1; i <= cfg; i++) if (st[i] === 0 || st[i] === 5) blankExist = true;
+		var stepBad = function (s) { return (FH > 40 && s < MIN_BLANK) || (FH <= 40 && s < MIN_BLANK / 2); };
+		var xOff = function (k) { var x = 0; for (var m = 1; m < k; m++) x += sw[m] + ig[m]; return x; };
+		var FFan = [null], FSash = [null];
+		for (var fk = 1; fk <= cfg; fk++) {
+			var ys = [], xs = [], sF, dF, jF, A, t = st[fk], r0 = 0, r1 = 0;
+			sF = (h0 - (fanOpen ? T * 2 - (euro ? 67 : 82) : 0) + FH) / nFH;
+			if (!stepBad(sF - FH)) { dF = T - FH / 2 + (fanOpen ? T - 41 : 0); for (jF = 1; jF < nFH; jF++) ys.push(dF + sF * jF); }
+			A = (fan > 2 || (fan > 0 && st[1] > 0 && cfg === 1)) && nFV === nV;
+			sF = A ? (sw[fk] - (t === 0 ? 0 : T * 2 - 82) + FH) / nV : ((fan < 3 ? W - T * 2 : sw[fk]) - (fanOpen && !blankDown ? T * 2 - 82 : 0) + FH) / nFV;
+			if (!stepBad(sF - FH)) { dF = T - FH / 2 + (A ? (t === 0 ? 0 : T - 41) : (fanOpen && !blankDown ? T - 41 : 0)) + xOff(fk); if (fan > 2 || fk === 1) for (jF = 1; jF < nFV; jF++) xs.push(dF + sF * jF); }
+			FFan.push({ ys: ys, xs: xs });
+			ys = []; xs = [];
+			sF = (DH - (blankExist ? (blankDown || !euro ? 0 : 18) : T * 2 - (euro ? 67 : 82)) + FH) / nH;
+			if (!stepBad(sF - FH - (t > 0 ? T - (euro ? 26 : 41) : 0))) {
+				dF = T + h0 + imp0 - FH / 2 + (blankExist ? 0 : T - 41);
+				if (t === 3 || t === 4 || t > 7) { r0 = T + h0 + imp0 + (t === 4 ? fortH[fk] : (t > 7 ? doorH[fk] : 0)) + (t === 3 || t === 4 ? (euro ? 26 : 41) - T : T + (t > 9 ? 30 : 0) - 41) - MIN_BLANK / (FH > 40 ? 1 : 2) - FH / 2; r1 = r0 + (t > 7 ? T : T * 3 - 41 - (euro ? 26 : 41 - 60)) + MIN_BLANK * (FH > 40 ? 2 : 1) + FH; } // у ручки откидной / с форточкой и у перехода двери брусков нет
+				for (jF = 1; jF < nH; jF++) { var yF = dF + sF * jF; if (yF < r0 || yF > r1) ys.push(yF); }
+			}
+			sF = (sw[fk] - (t === 0 ? 0 : T * 2 - 82) + FH) / nV;
+			if (!stepBad(sF - FH)) { dF = T - FH / 2 + (t === 0 ? 0 : T - 41) + xOff(fk); for (jF = 1; jF < nV; jF++) xs.push(dF + sF * jF); }
+			FSash.push({ ys: ys, xs: xs });
+		}
+		// qFalse: горизонтальные бруски — на всю ширину поля, вертикальные — между горизонтальными
+		var LFls = 0, QFls = 0;
+		function qFalse(x0, x1, y0, y1, F) {
+			var n = F.ys.length;
+			for (var qi = 0; qi <= n; qi++) {
+				var b0 = qi === 0 ? y0 : Math.max(y0, F.ys[qi - 1]), b1 = qi === n ? y1 : Math.min(y1, F.ys[qi]);
+				if (b1 > b0) F.xs.forEach(function (x) { if (x > x0 && x < x1) { LFls += M(b1 - b0); QFls += 1; } });
+				if (qi < n && F.ys[qi] > y0 && F.ys[qi] < y1) { LFls += M(x1 - x0); QFls += 1; }
+			}
 		}
 
 		// --- qTimber ---
@@ -226,6 +275,10 @@
 			}
 			if (st[i] === 4 || st[i] === 5) { var kF = IF > T ? 1.5 : 1; LTmb += M(cells[i - 1] * kF); QTmb = rnd(QTmb + kF); shape(cells[i - 1], fUp[i]); if (st[i] === 4) shape(cells[i - 1], fDn[i]); } // импост под форточкой, форточка, нижняя створка
 		}
+		// фальшпереплёты (qTimber → qFalse): фрамуга, поля створок (у форточки — обе части)
+		if (fan === 1 || fan === 2) qFalse(0, W, 0, Yc, FFan[1]);
+		if (fan >= 3) for (i = 1; i <= cfg; i++) qFalse(impX(i - 1), impX(i), 0, Yc, FFan[i]);
+		for (i = 1; i <= cfg; i++) { if (st[i] === 4 || st[i] === 5) { qFalse(impX(i - 1), impX(i), Yc, Yc + fUp[i], FSash[i]); qFalse(impX(i - 1), impX(i), Yc + fUp[i], H, FSash[i]); } else qFalse(impX(i - 1), impX(i), Yc, H, FSash[i]); }
 		var HD = fan ? HL : H;
 
 		// --- qGlass (Filling) ---
@@ -237,16 +290,31 @@
 			if (part === 2) QgpDn = rnd(QgpDn + 4); else Qgp = rnd(Qgp + 4);
 			Lfp += Math.max(0.6, M(w1));
 		}
-		if (fan === 1 || fan === 2) fill(W, Yc);
-		if (fan >= 3) for (i = 1; i <= cfg; i++) fill(cells[i - 1], Yc);
+		// Filling: при ширине бруска больше 30 мм (расстекловка импостом) — стекло по частям (как в программе, у столбцов левая граница — по номеру ряда)
+		function fillF(x0, x1, y0, y1, F, part) {
+			if (!(FH > 30)) return fill(x1 - x0, y1 - y0, part);
+			var ys = F.ys.concat([0]), xs = F.xs, h2 = FH / 2, xa = function (k) { return k >= 1 && k <= xs.length ? xs[k - 1] : 0; };
+			for (var j = 1; j <= ys.length; j++) {
+				var yv = ys[j - 1], yA = j === 1 ? -100 : ys[j - 2] + h2, yB = yv - h2;
+				if (y1 > yA && (y0 < yB || yv === 0)) for (var ii = 1; ii <= xs.length + 1; ii++) {
+					var X1 = j === 1 ? -100 : xa(j - 1) + h2, X2 = xa(ii) - h2, a0 = y0, a1 = y1, c0 = x0, c1 = x1;
+					if (a0 < yB) a1 = Math.min(a1, yB); if (a1 > yA) a0 = Math.max(a0, yA); if (c1 > X1) c0 = Math.max(c0, X1); if (c0 < X2) c1 = Math.min(c1, X2);
+					fill(c1 - c0, a1 - a0, part);
+					if (xa(ii) === 0) break;
+				}
+				if (yv === 0) break;
+			}
+		}
+		if (fan === 1 || fan === 2) fillF(0, W, 0, Yc, FFan[1]);
+		if (fan >= 3) for (i = 1; i <= cfg; i++) fillF(impX(i - 1), impX(i), 0, Yc, FFan[i]);
 		for (i = 1; i <= cfg; i++) {
-			if (st[i] === 4 || st[i] === 5) { fill(cells[i - 1], fUp[i]); fill(cells[i - 1], fDn[i]); }
+			if (st[i] === 4 || st[i] === 5) { fillF(impX(i - 1), impX(i), Yc, Yc + fUp[i], FSash[i]); fillF(impX(i - 1), impX(i), Yc + fUp[i], H, FSash[i]); }
 			else if (isDoor(st[i])) { // дверь: стеклопакет — в стекле, остальное — заполнение (как в программе, QgpDn накапливается)
-				fill(cells[i - 1], dUp[i], 1); fill(cells[i - 1], dDn[i], 2);
+				fillF(impX(i - 1), impX(i), Yc, Yc + dUp[i], FSash[i], 1); fillF(impX(i - 1), impX(i), Yc + dUp[i], H, FSash[i], 2);
 				SqrGP += (DU === 0 ? SqrUp : 0) + (DD === 0 ? SqrDown : 0); if (DU === 0) SqrUp = 0; if (DD === 0 || DD === 4) SqrDown = 0;
 				if (DD < 4) Qgp = rnd(Qgp + QgpDn);
 			}
-			else fill(cells[i - 1], HD);
+			else fillF(impX(i - 1), impX(i), Yc, H, FSash[i]);
 		}
 
 		// --- qSashes ---
@@ -280,26 +348,29 @@
 		var price = 0;
 		function add(x) { price = rnd(price + x); }
 		var wdK = choose(mG + 1, [1, 1.3, 1.3, 1.8, (TH < 60 ? 3.7 : 2.2), 1.3]);
-		price = rnd(1e-9 * TH * T * rnd(LTmb * 1000) * WOOD_P * wdK);                                   // WdPrc
-		add(QTmb * (euro ? 1 : 0.6) * 100 * choose(mT + 1, [1, 1.3, 1.3, 1.6, 2.2]));                  // соединения
+		price = rnd(1e-9 * TH * T * rnd((LTmb + (FH > 40 ? LFls * (FH === T ? 1 : 1.2) : 0)) * 1000) * WOOD_P * wdK);  // расстекловка импостом — брус                                   // WdPrc
+		add((QTmb + (FH > 40 ? QFls * (FH === T ? 1 : 1.5) : 0)) * (euro ? 1 : 0.6) * 100 * choose(mT + 1, [1, 1.3, 1.3, 1.6, 2.2]));                  // соединения
 		add((SqrGP + SqrDown + SqrUp) * 3100);                                                           // GP_S
 		add(Lgp * 200);                                                                                  // GP_L
-		add(Qgp * 150 * 1);                                                                              // GP_Q, штапик «Софтлайн»
+		// петли (objWin.qSashes / funQntHinges): комплект на открывную створку, у створки с форточкой — два, у портальной нет; фрамуга — MACO (цена 0)
+		var hSets = 0; for (i = 1; i <= cfg; i++) hSets += [0, 1, 1, 1, 2, 1, 0, 1, 1, 1, 1, 1][st[i]] || 0;
+		var hRow = (P.hinges || [])[o.hingeType | 0]; if (hRow) add(hSets * hRow[1]);
+		add(Qgp * 150 * [1, 1.5, 2, 3][euro && BEADS[o.bead | 0] ? o.bead | 0 : 0]);                    // GP_Q × штапик (Софтлайн, Рим, Венеция)
 		add((SqrSwing + SqrFlap * 1.3 + SqrPortal * 6) * 4000);                                         // FURN_S
 		for (i = 0; i < 5; i++) add(locks[i] * 1000 * LOCK_K[i]);                                         // замки (LOCK_Q)
 		var ci = o.colorIn, co = o.colorOut, C = P.colors;
 		if (ci > 1 || co > 1) {
 			var pK = choose(mG + 1, [1, 1, 1.5, 1.5, 2, 1.3]);
 			var wPaint = M(T * 2 + TH * 2);
-			add(wPaint * LTmb * C[ci - 1][2] * pK * 0.7 + (SqrDown + SqrUp) * C[ci - 1][2] * pK);            // с заполнениями двери
-			add(wPaint * LTmb * C[co - 1][2] * pK * 0.3 + (SqrDown + SqrUp) * C[co - 1][2] * pK);
-			if (ci !== co) add(((C[ci - 1][1] + C[co - 1][1]) === 0 ? 3 : 1) * LTmb * 300);
+			add(wPaint * (LTmb + (FT < 2 ? LFls : 0)) * C[ci - 1][2] * pK * 0.7 + (SqrDown + SqrUp) * C[ci - 1][2] * pK);            // с заполнениями двери
+			add(wPaint * (LTmb + (FT < 2 ? LFls : 0)) * C[co - 1][2] * pK * 0.3 + (SqrDown + SqrUp) * C[co - 1][2] * pK);
+			if (ci !== co) add(((C[ci - 1][1] + C[co - 1][1]) === 0 ? 3 : 1) * (LTmb + (FH > 40 ? LFls : 0)) * 300);
 		}
 		// ручки (objWin.GetHandles): нет такой в таблице — первая строка («Без ручки»); балконная ручка — 100 руб.
 		Object.keys(hands).forEach(function (c) { var row = c === 'b' ? [0, '', 100] : (P.handles.filter(function (r) { return r[0] === +c; })[0] || P.handles[0]); add(row[2] * hands[c]); });
 		// петли MACO: P.hinges[0] (цена 0) — ничего не добавляют
 		var prof = P.profile[o.profileColor || 0] || P.profile[0]; // цвет отлива/FP: номер в P.profile (выбирается в форме)
-		if (euro) add(Lfp * prof[2] * 1);                                                               // ProfileFP (у ОСВ выключен)
+		if (o.profileFP == null ? euro : o.profileFP) add(Lfp * prof[2] * (euro ? 1 : 2));              // ProfileFP: галочка (по умолчанию у ЕВРО), у ОСВ — FP18 × 2
 		add(Lprof * (euro ? prof[1] : prof[3]));                                                         // отлив створок
 		var gOut = P.glassOut.filter(function (r) { return r[0] === o.glassOut; })[0] || P.glassOut[0];
 		var gIn = P.glassIn.filter(function (r) { return r[0] === o.glassIn; })[0] || P.glassIn[0];
@@ -310,6 +381,13 @@
 		var fK = [1, 1, 1.3, 1.3, 1.5][mT] || 0;                                                         // заполнения двери (у липы в программе — 0)
 		add(SqrDown * FILL_S[DD] * fK);
 		add(SqrUp * FILL_S[DU] * fK);
+		// москитные сетки (objWin.qSashes): площадь поля открывной створки 1–5 (у форточки — форточки) и открывной фрамуги; цена NET_P = 1300 за м², у цветной × 4
+		var SqrNet = 0, oS = o.sashes || [];
+		if (o.fanNet && fan === 2) SqrNet += Math.max(W * Yc / 1e6, 0.6);
+		if (o.fanNet && fan === 4) for (i = 1; i <= cfg; i++) SqrNet += Math.max(cells[i - 1] * Yc / 1e6, 0.6);
+		for (i = 1; i <= cfg; i++) { if (!oS[i - 1] || !oS[i - 1].net) continue; if (st[i] >= 1 && st[i] <= 3) SqrNet += Math.max(cells[i - 1] * HD / 1e6, 0.6); else if (st[i] === 4 || st[i] === 5) SqrNet += Math.max(cells[i - 1] * fUp[i] / 1e6, 0.6); }
+		add(SqrNet * 1300 * ((o.netColor | 0) > 1 ? 4 : 1));
+		if (GR && FH < 40) add(QFls * 150 + LFls * GR[2]);                                               // фальшпереплёт: FLS_Q за брусок + цена вида за метр
 
 		var one = Math.ceil(price * P.coeff / 100) * 100;
 		var warnings = [];
@@ -326,7 +404,7 @@
 		}
 		if (fan === 2 && !sashCheck(W - T * 2, h0)) warnings.push(tooSmall(W - T * 2, h0) ? 'Фрамуга слишком маленькая для открывания — увеличьте её или сделайте глухой.' : 'Фрамуга слишком большая для открывания — сделайте её глухой или раздельной.');
 		if (fan === 4) for (i = 1; i <= cfg; i++) if (!sashCheck(sw[i], h0)) { warnings.push('Фрамуга над створкой ' + i + ' слишком ' + (tooSmall(sw[i], h0) ? 'маленькая' : 'большая') + ' для открывания.'); break; }
-		return { fan: { type: fan, height: h0, imp: imp0, yc: Yc }, one: one, total: one * (o.quant || 1), square: Math.round(W * H / 1e4) / 100, sashWidths: sw.slice(1, cfg + 1), sashCustom: custom, fortH: fortH.slice(1), doorH: doorH.slice(1), doorDown: DD, downHeight: DH, bigGlass: bigGlass(SqrMax), impSum: ig[1] + ig[2] + ig[3], axes: [1, 2, 3].slice(0, cfg - 1).map(impX), warnings: warnings,
+		return { fan: { type: fan, height: h0, imp: imp0, yc: Yc }, one: one, sqrNet: SqrNet, total: one * (o.quant || 1), square: Math.round(W * H / 1e4) / 100, sashWidths: sw.slice(1, cfg + 1), sashCustom: custom, fortH: fortH.slice(1), doorH: doorH.slice(1), doorDown: DD, downHeight: DH, bigGlass: bigGlass(SqrMax), impSum: ig[1] + ig[2] + ig[3], axes: [1, 2, 3].slice(0, cfg - 1).map(impX), fl: { f: FFan.slice(1), s: FSash.slice(1) } /* оси фальшпереплёта (для 3D) */, warnings: warnings,
 			debug: { LTmb: LTmb, QTmb: QTmb, SqrGP: SqrGP, Lgp: Lgp, Qgp: Qgp, Lfp: Lfp, SqrSwing: SqrSwing, SqrFlap: SqrFlap, SqrPortal: SqrPortal, SqrUp: SqrUp, SqrDown: SqrDown, hands: hands, locks: locks, Lprof: Lprof, imp: imp, raw: price } };
 	}
 
@@ -349,5 +427,5 @@
 		return { types: types, heights: heights, defHeight: defHeight };
 	}
 
-	root.SvCalc = { HANDLE_TYPES: HANDLE_TYPES, calc: calc, fanOptions: fanOptions, fortOptions: fortOptions, doorOptions: doorOptions, typeOk: typeOk, handleTypes: handleTypes, SASH_TYPES: SASH_TYPES, DOOR_UPS: DOOR_UPS, DOOR_DOWNS: DOOR_DOWNS, FAN_TYPES: ['Нет', 'Глухая', 'Открывная', 'Глухая раздельная', 'Открывная раздельная'], glassOptions: glassOptions, glassThick: glassThick, glassList: glassList, allowedConfigs: allowedConfigs, MATERIALS_BY_TYPE: MATERIALS_BY_TYPE, HANDLE_COLORS: HANDLE_COLORS, EURO: EURO, OSV: OSV };
+	root.SvCalc = { HANDLE_TYPES: HANDLE_TYPES, calc: calc, fanOptions: fanOptions, fortOptions: fortOptions, doorOptions: doorOptions, typeOk: typeOk, handleTypes: handleTypes, HINGE_TYPES: HINGE_TYPES, hingeTypes: hingeTypes, hingeColors: hingeColors, SASH_TYPES: SASH_TYPES, DOOR_UPS: DOOR_UPS, DOOR_DOWNS: DOOR_DOWNS, BEADS: BEADS, FAN_TYPES: ['Нет', 'Глухая', 'Открывная', 'Глухая раздельная', 'Открывная раздельная'], glassOptions: glassOptions, glassThick: glassThick, glassList: glassList, allowedConfigs: allowedConfigs, MATERIALS_BY_TYPE: MATERIALS_BY_TYPE, HANDLE_COLORS: HANDLE_COLORS, EURO: EURO, OSV: OSV };
 })(typeof window !== 'undefined' ? window : globalThis);
