@@ -4,9 +4,9 @@
   --base:#eae8e4; --ink:#2c2927; --muted:#67645f; --dim:#86847f;
   --high:#fffffff0; --low:#aba69e94; --line:#cfcac3;
   --accent:#15864e; --green:linear-gradient(#61df9b,#13a861);
-  --up:-4px -5px 10px var(--high),5px 6px 11px var(--low);
-  --key:-3px -3px 7px var(--high),3px 4px 7px var(--low);
-  --in:inset 3px 4px 7px var(--low),inset -3px -4px 6px var(--high);
+  --up:-5px -6px 13px var(--high),6px 7px 14px var(--low);
+  --key:-4px -4px 10px var(--high),4px 5px 10px var(--low);
+  --in:inset 3px 4px 9px var(--low),inset -3px -4px 8px var(--high);
   --safe-top:env(safe-area-inset-top,0px); --safe-bottom:env(safe-area-inset-bottom,0px);
   --viewport-gap:0px; --app-height:100vh; --gutter:clamp(14px,4.65vw,24px);
 }
@@ -64,8 +64,8 @@ svg{display:block;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .product-list::before,.product-list::after{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
 }
-.product-list::before{background:var(--high);transform:translate(-4px,-5px);filter:blur(5px)}
-.product-list::after{background:var(--low);transform:translate(5px,6px);filter:blur(5.5px)}
+.product-list::before{background:var(--high);transform:translate(-5px,-6px);filter:blur(6.5px)}
+.product-list::after{background:var(--low);transform:translate(6px,7px);filter:blur(7px)}
 .product-surface{border-radius:inherit;overflow:hidden;clip-path:inset(0 round 24px);
   padding:2px clamp(12px,4vw,20px);background:var(--base)}
 .row{justify-content:space-between;gap:8px;padding:15px 0;align-items:flex-start}
