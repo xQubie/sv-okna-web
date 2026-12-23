@@ -1,4 +1,3 @@
-// One appearance follows the device. Previous theme choices are no longer read.
 (() => {
     const standalone = matchMedia('(display-mode: standalone)');
     function applyDisplayMode() {
@@ -7,16 +6,8 @@
     }
     applyDisplayMode();
     standalone.addEventListener('change', applyDisplayMode);
-    const system = matchMedia('(prefers-color-scheme: dark)');
     function apply() {
-        const scheme = system.matches ? 'dark' : 'light';
-        const color = scheme === 'dark' ? '#242725' : '#eae8e4';
-        document.documentElement.dataset.scheme = scheme;
-        document.documentElement.style.colorScheme = scheme;
-        document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
-            meta.removeAttribute('media');
-            meta.content = color;
-        });
+        const color = '#eae8e4';
         try {
             const tg = window.Telegram?.WebApp;
             if (tg?.initData) {
@@ -27,6 +18,5 @@
         } catch { /* The Telegram bridge is optional in Safari. */ }
     }
     window.warehouseTheme = { apply };
-    system.addEventListener('change', apply);
     apply();
 })();
