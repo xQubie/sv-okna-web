@@ -25,7 +25,9 @@ let sliding = false;
 let loading = false;
 let entranceAnimations = [];
 let entranceTimers = [];
-let infoCloseTimer = 0;
+const infoCard = infoDlg.querySelector(".dlg-card");
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let infoMotion = null;
 let lastDataLoad = 0;
 let hiddenSince = 0;
 let dialogReturnFocus = null;
@@ -226,33 +228,61 @@ function rowHtml(key, pos) {
 function cleanTitle(title) { return title.replace(/\s*\[-\d+%\]\s*/g, " ").trim(); }
 function discount(title) { return title.match(/\[(-\d+%)\]/)?.[1] || ""; }
 function positionLabel(n) { const m = n % 100, d = n % 10; return `${n} ${m >= 11 && m <= 14 ? "позиций" : d === 1 ? "позиция" : d >= 2 && d <= 4 ? "позиции" : "позиций"}`; }
-function openInfoDialog() {
-    const key = selectedKey;
-    if (!key) return;
-    const info = warehouse.infos[key] || "";
+function animateInfo(closing) {
+    if (reduceMotion.matches || !infoCard.animate) return null;
+    // Reverse the live motion if the user dismisses the sheet mid-flight.
+    if (closing && infoMotion?.playState === "running") {
+        infoMotion.reverse();
+        return infoMotion;
+    }
+    const source = dialogReturnFocus?.isConnected ? dialogReturnFocus : stageTrack.querySelector(".info-btn");
+    if (!source) return null;
+    const button = source.getBoundingClientRect();
+    const card = infoCard.getBoundingClientRect();
+    if (!button.width || !card.height) return null;
+    const dx = button.left + button.width / 2 - card.left - card.width / 2;
+    const dy = button.top + button.height / 2 - card.top - card.height / 2;
+    const collapsed = {
+        transform: `translate3d(${dx}px,${dy}px,0) scale(${button.width/card.width},${button.height/card.height})`,
+        borderRadius: "50%"
+    };
+    const expanded = { transform: "translate3d(0,0,0) scale(1,1)", borderRadius: "26px" };
+    return infoCard.animate(closing ? [expanded, collapsed] : [collapsed, expanded], {
+        duration: closing ? 300 : 380,
+        easing: closing ? "cubic-bezier(.55,.04,.82,.55)" : "cubic-bezier(.2,.72,.22,1)",
+        fill: closing ? "forwards" : "none"
+    });
+}
+
+function openInfoDialog(source) {
+    if (!selectedKey || !infoDlg.classList.contains("hidden")) return;
+    const info = warehouse.infos[selectedKey] || "";
     if (!info.trim()) return;
     cancelRowEntrance();
-    clearTimeout(infoCloseTimer);
-    infoDlg.classList.remove("is-closing");
-    infoDlgTitle.textContent = displayTitle(key);
+    infoDlgTitle.textContent = displayTitle(selectedKey);
     infoDlgText.textContent = info;
-    dialogReturnFocus = document.activeElement;
+    dialogReturnFocus = source;
     infoDlg.classList.remove("hidden");
     document.getElementById("chrome").inert = true;
     stageEl.inert = true;
-    infoDlgOk.focus();
+    infoCard.scrollTop = 0;
+    infoDlgOk.focus({ preventScroll: true });
+    infoMotion = animateInfo(false);
 }
 
-function closeInfoDialog() {
+async function closeInfoDialog() {
     if (infoDlg.classList.contains("hidden") || infoDlg.classList.contains("is-closing")) return;
     infoDlg.classList.add("is-closing");
-    infoCloseTimer = setTimeout(() => {
-        infoDlg.classList.add("hidden");
-        infoDlg.classList.remove("is-closing");
-        document.getElementById("chrome").inert = false;
-        stageEl.inert = false;
-        dialogReturnFocus?.focus();
-    }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
+    const motion = animateInfo(true);
+    if (motion) await motion.finished.catch(() => {});
+    infoDlg.classList.add("hidden");
+    motion?.cancel();
+    infoMotion = null;
+    infoDlg.classList.remove("is-closing");
+    document.getElementById("chrome").inert = false;
+    stageEl.inert = false;
+    dialogReturnFocus?.focus({ preventScroll: true });
+    dialogReturnFocus = null;
 }
 
 function paneInnerHtml(key) {
@@ -333,8 +363,9 @@ async function loadData(manual) {
 }
 
 stageEl.addEventListener("click", (event) => {
-    if (event.target.closest(".info-btn")) {
-        openInfoDialog();
+    const source = event.target.closest(".info-btn");
+    if (source) {
+        openInfoDialog(source);
         return;
     }
     const market = event.target.closest(".market");

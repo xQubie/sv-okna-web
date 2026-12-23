@@ -92,9 +92,8 @@ svg{display:block;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .dlg-text{white-space:pre-wrap;line-height:1.55;overflow-wrap:anywhere;margin:16px 0 24px}
 .dlg-ok,#retryBtn{padding:12px 18px;font-weight:600}
 .dlg-ok{width:100%}
-.dlg-card{animation:rise .26s ease-out}
-@keyframes rise{from{transform:translateY(16px)}}
-.dlg.is-closing .dlg-card{animation:none;transform:translateY(12px);transition:transform .18s}
+.dlg-card{transform-origin:center}
+.dlg.is-closing .dlg-card{pointer-events:none}
 .banner{width:calc(100% - 36px);padding:10px 14px;justify-content:space-between;font-size:13px}
 .toast{position:fixed;z-index:30;bottom:calc(22px + var(--safe-bottom));left:50%;max-width:90%;width:max-content;
  padding:14px 20px;box-shadow:0 6px 24px #0003;opacity:0;transform:translate(-50%,8px);transition:opacity .2s,transform .2s;pointer-events:none}
