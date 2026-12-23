@@ -215,7 +215,9 @@ function showToast(text) {
 function rowHtml(key, pos) {
     if (key === DELIVERY) return `<article class="row delivery-row"><div class="row-name">${escapeHtml(pos.name)}</div></article>`;
     const inStock = pos.quantity > 0;
-    const stock = pos.showQuantity ? `${pos.quantity} шт.` : (inStock ? "В наличии" : "Нет в наличии");
+    const stock = pos.showQuantity
+        ? `<span class="meter" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, pos.quantity * 10))}%"></span></span>${pos.quantity} шт.`
+        : `<span class="socket" aria-hidden="true"></span>${inStock ? "В наличии" : "Нет в наличии"}`;
     return `<article class="row${inStock ? "" : " unavailable"}"><div class="row-main"><h2 class="row-name">${escapeHtml(pos.name)}</h2><span class="row-stock ${inStock ? "in" : "out"}">${stock}</span></div>
         <div class="row-side"><div class="row-price">${formatPrice(pos.price)}</div><div class="row-links">
         ${pos.avito ? `<button type="button" class="market avito" data-act="copy" data-href="${escapeHtml(linkHref(pos.avito))}" aria-label="Скопировать ссылку Avito: ${escapeHtml(pos.name)}">Avito<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.2"/><path d="M7 2H3a1 1 0 0 0-1 1v4"/></svg></button>` : ""}
@@ -649,8 +651,8 @@ function animateLoadedRows() {
     rows.forEach((row,index) => {
         const delay = index * 95;
         entranceAnimations.push(row.animate([
-            {opacity:0,transform:'translateY(14px) scale(.985)'},
-            {opacity:1,transform:'translateY(0) scale(1)'}
+            {opacity:0},
+            {opacity:1}
         ], {duration:340,delay,easing:'cubic-bezier(.2,.75,.25,1)',fill:'backwards'}));
         entranceTimers.push(setTimeout(() => {
             if (!row.isConnected || document.hidden || !infoDlg.classList.contains('hidden') || document.querySelector('dialog[open]')) return;

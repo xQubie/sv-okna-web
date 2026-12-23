@@ -10,7 +10,7 @@
     const system = matchMedia('(prefers-color-scheme: dark)');
     function apply() {
         const scheme = system.matches ? 'dark' : 'light';
-        const color = scheme === 'dark' ? '#111a24' : '#dce4e7';
+        const color = scheme === 'dark' ? '#242725' : '#eae8e4';
         document.documentElement.dataset.scheme = scheme;
         document.documentElement.style.colorScheme = scheme;
         document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
