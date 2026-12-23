@@ -292,7 +292,7 @@ function paneInnerHtml(key) {
     const offer = discount(title);
     return `<div class="cat-head"><h1 class="cat-title">${escapeHtml(cleanTitle(title))}</h1>${offer ? `<span class="discount">${escapeHtml(offer)}</span>` : ''}${info ? '<button type="button" class="info-btn" aria-label="Информация о разделе">i</button>' : ''}</div>
         <p class="cat-meta">${positionLabel(items.length)}${key !== DELIVERY ? ` · В наличии: ${items.filter(pos => pos.quantity > 0).length}` : ""}</p>
-        <div class="product-list">${items.length ? items.map(pos => rowHtml(key,pos)).join("") : '<div class="empty">В этом разделе пока нет позиций</div>'}</div>`;
+        <div class="product-list"><div class="product-surface">${items.length ? items.map(pos => rowHtml(key,pos)).join("") : '<div class="empty">В этом разделе пока нет позиций</div>'}</div></div>`;
 }
 function createPane(key) {
     const pane = document.createElement("div");
