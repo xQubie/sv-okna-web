@@ -3,7 +3,6 @@ const META = new Set(["_categories", "_category_infos", "_category_titles"]);
 const DELIVERY = "Условия доставки";
 const PVC = "Двери ПВХ";
 
-const sectionsEl = document.getElementById("sections");
 const stageEl = document.getElementById("stage");
 const stageTrack = document.getElementById("stageTrack");
 const syncLabel = document.getElementById("syncLabel");
@@ -29,7 +28,6 @@ let entranceTimers = [];
 let infoCloseTimer = 0;
 let lastDataLoad = 0;
 let hiddenSince = 0;
-const categoryDlg = document.getElementById("categoryDlg");
 let dialogReturnFocus = null;
 
 function initTelegram() {
@@ -228,15 +226,6 @@ function rowHtml(key, pos) {
 function cleanTitle(title) { return title.replace(/\s*\[-\d+%\]\s*/g, " ").trim(); }
 function discount(title) { return title.match(/\[(-\d+%)\]/)?.[1] || ""; }
 function positionLabel(n) { const m = n % 100, d = n % 10; return `${n} ${m >= 11 && m <= 14 ? "позиций" : d === 1 ? "позиция" : d >= 2 && d <= 4 ? "позиции" : "позиций"}`; }
-function renderSections() {
-    sectionsEl.innerHTML = warehouse.categories.map((key, i) => `
-        <button type="button" class="chip${key === selectedKey ? " is-on" : ""}" data-key="${encodeURIComponent(key)}" aria-current="${key === selectedKey ? "true" : "false"}">
-            <span class="section-number">${String(i + 1).padStart(2, "0")}</span>
-            <span class="section-copy"><span>${escapeHtml(displayTitle(key))}</span><small>${positionLabel((warehouse.positions[key] || []).length)}</small></span><span class="section-check" aria-hidden="true">${key === selectedKey ? "✓" : ""}</span>
-        </button>`).join("");
-
-}
-
 function openInfoDialog() {
     const key = selectedKey;
     if (!key) return;
@@ -271,7 +260,7 @@ function paneInnerHtml(key) {
     const info = (warehouse.infos[key] || "").trim();
     const title = displayTitle(key);
     const offer = discount(title);
-    return `<div class="cat-head"><h1 class="cat-title"><button type="button" class="category-picker" aria-haspopup="dialog" aria-expanded="false" aria-label="Выбрать раздел: ${escapeHtml(cleanTitle(title))}">${escapeHtml(cleanTitle(title))}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></h1>${offer ? `<span class="discount">${escapeHtml(offer)}</span>` : ''}${info ? '<button type="button" class="info-btn" aria-label="Информация о разделе">i</button>' : ''}</div>
+    return `<div class="cat-head"><h1 class="cat-title">${escapeHtml(cleanTitle(title))}</h1>${offer ? `<span class="discount">${escapeHtml(offer)}</span>` : ''}${info ? '<button type="button" class="info-btn" aria-label="Информация о разделе">i</button>' : ''}</div>
         <p class="cat-meta">${positionLabel(items.length)}${key !== DELIVERY ? ` · В наличии: ${items.filter(pos => pos.quantity > 0).length}` : ""}</p>
         <div class="product-list">${items.length ? items.map(pos => rowHtml(key,pos)).join("") : '<div class="empty">В этом разделе пока нет позиций</div>'}</div>`;
 }
@@ -294,74 +283,10 @@ function showPane(key) {
     stageTrack.style.transform = "translate3d(0,0,0)";
 }
 
-function slideTo(key, dir) {
-    cancelRowEntrance();
-    const current = stageTrack.querySelector(".pane");
-    if (!current || sliding) {
-        selectedKey = key;
-        renderSections();
-        showPane(key);
-        return;
-    }
-    sliding = true;
-    selectedKey = key;
-    renderSections();
-    const incoming = createPane(key);
-    const width = stageEl.clientWidth || window.innerWidth;
-    stageTrack.style.transition = "none";
-    if (dir > 0) {
-        stageTrack.appendChild(incoming);
-        stageTrack.style.transform = "translate3d(0,0,0)";
-    } else {
-        stageTrack.insertBefore(incoming, current);
-        stageTrack.style.transform = `translate3d(${-width}px,0,0)`;
-    }
-    requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-            stageTrack.style.transition = "transform 340ms cubic-bezier(0.22, 1, 0.36, 1)";
-            stageTrack.style.transform = dir > 0
-                ? `translate3d(${-width}px,0,0)`
-                : "translate3d(0,0,0)";
-        });
-    });
-    let done = false;
-    const finish = (event) => {
-        if (event && event.target !== stageTrack) return;
-        if (done) return;
-        done = true;
-        stageTrack.removeEventListener("transitionend", finish);
-        current.remove();
-        stageTrack.style.transition = "none";
-        stageTrack.style.transform = "translate3d(0,0,0)";
-        incoming.scrollTop = 0;
-        sliding = false;
-    };
-    stageTrack.addEventListener("transitionend", finish);
-    window.setTimeout(finish, 420);
-}
-
-function selectCategory(key, animate) {
-    if (sliding) return;
-    if (!key || key === selectedKey) {
-        renderSections();
-        return;
-    }
-    const from = warehouse.categories.indexOf(selectedKey);
-    const to = warehouse.categories.indexOf(key);
-    if (animate && from >= 0 && to >= 0 && stageTrack.querySelector(".pane")) {
-        slideTo(key, to > from ? 1 : -1);
-        return;
-    }
-    selectedKey = key;
-    renderSections();
-    showPane(key);
-}
-
 function render() {
     if (!warehouse.categories.includes(selectedKey)) {
         selectedKey = warehouse.categories[0] || null;
     }
-    renderSections();
     showPane(selectedKey);
 }
 
@@ -407,14 +332,6 @@ async function loadData(manual) {
     }
 }
 
-sectionsEl.addEventListener("click", (event) => {
-    const chip = event.target.closest(".chip");
-    if (!chip) return;
-    const key = decodeURIComponent(chip.dataset.key || "");
-    if (key && key !== selectedKey) selectCategory(key, true);
-    categoryDlg.close();
-});
-
 stageEl.addEventListener("click", (event) => {
     if (event.target.closest(".info-btn")) {
         openInfoDialog();
@@ -456,7 +373,6 @@ function bindStageSwipe() {
                 if (pane !== neighbor) pane.remove();
             });
             selectedKey = nextKey;
-            renderSections();
             neighbor.scrollTop = 0;
         } else if (current) {
             panes.forEach((pane) => {
@@ -591,15 +507,6 @@ function bindStageSwipe() {
     }, { passive: false });
 }
 
-stageEl.addEventListener("click", event => {
-    const button=event.target.closest('.category-picker');
-    if (!button || sliding || !warehouse.categories.length) return;
-    categoryDlg.showModal();
-    button.setAttribute('aria-expanded','true');
-});
-document.getElementById("categoryClose").addEventListener("click", () => categoryDlg.close());
-categoryDlg.addEventListener("close", () => { const button=stageTrack.querySelector('.category-picker');button?.setAttribute('aria-expanded','false');button?.focus(); });
-categoryDlg.addEventListener("click", event => { if (event.target === categoryDlg) { const r = categoryDlg.getBoundingClientRect(); if (event.clientY < r.top || event.clientX < r.left || event.clientX > r.right) categoryDlg.close(); } });
 infoDlg.addEventListener("keydown", event => {
     if (event.key === "Escape") closeInfoDialog();
     if (event.key === "Tab") { event.preventDefault(); infoDlgOk.focus(); }
@@ -655,7 +562,7 @@ function animateLoadedRows() {
             {opacity:1}
         ], {duration:340,delay,easing:'cubic-bezier(.2,.75,.25,1)',fill:'backwards'}));
         entranceTimers.push(setTimeout(() => {
-            if (!row.isConnected || document.hidden || !infoDlg.classList.contains('hidden') || document.querySelector('dialog[open]')) return;
+            if (!row.isConnected || document.hidden || !infoDlg.classList.contains('hidden')) return;
             const rect=row.getBoundingClientRect(), area=pane.getBoundingClientRect();
             if(rect.top<area.bottom&&rect.bottom>area.top)softHaptic();
         },delay+95));
