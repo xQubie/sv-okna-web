@@ -373,7 +373,28 @@ stageEl.addEventListener("change", event => {
     if (event.target.checked) stockFilters.add(key);
     else stockFilters.delete(key);
     cancelRowEntrance();
-    pane.querySelector(".product-list").replaceWith(createPane(key).querySelector(".product-list"));
+    const list = pane.querySelector(".product-list");
+    const surface = list.querySelector(".product-surface");
+    const start = list.getBoundingClientRect().height;
+    const rowTops = new Map([...surface.querySelectorAll(".position-info")].map(button =>
+        [button.dataset.position, button.closest(".row").getBoundingClientRect().top]));
+    list.getAnimations?.().forEach(animation => animation.cancel());
+    const next = createPane(key).querySelector(".product-surface");
+    surface.replaceChildren(...next.childNodes);
+    if (reduceMotion.matches || !list.animate) return;
+    const end = surface.getBoundingClientRect().height;
+    if (Math.abs(start - end) < 0.5) return;
+    const timing = {duration: 340, easing: "cubic-bezier(.4,0,.2,1)"};
+    list.animate([{height: start+"px"}, {height: end+"px"}], timing);
+    for (const button of surface.querySelectorAll(".position-info")) {
+        const row = button.closest(".row");
+        const previous = rowTops.get(button.dataset.position);
+        if (previous == null) row.animate([{opacity:0},{opacity:1}], timing);
+        else {
+            const delta = previous - row.getBoundingClientRect().top;
+            if (delta) row.animate([{transform:"translateY("+delta+"px)"},{transform:"none"}], timing);
+        }
+    }
 });
 
 stageEl.addEventListener("click", (event) => {
