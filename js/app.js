@@ -230,7 +230,6 @@ function rowHtml(key, pos, index) {
 
 function cleanTitle(title) { return title.replace(/\s*\[-\d+%\]\s*/g, " ").trim(); }
 function discount(title) { return title.match(/\[(-\d+%)\]/)?.[1] || ""; }
-function positionLabel(n) { const m = n % 100, d = n % 10; return `${n} ${m >= 11 && m <= 14 ? "позиций" : d === 1 ? "позиция" : d >= 2 && d <= 4 ? "позиции" : "позиций"}`; }
 function animateInfo(closing) {
     if (reduceMotion.matches || !infoCard.animate) return null;
     // Reverse the live motion if the user dismisses the sheet mid-flight.
@@ -296,7 +295,6 @@ function paneInnerHtml(key) {
     const title = displayTitle(key);
     const offer = discount(title);
     return `<div class="cat-head"><h1 class="cat-title">${escapeHtml(cleanTitle(title))}</h1>${offer ? `<span class="discount">${escapeHtml(offer)}</span>` : ''}</div>
-        <p class="cat-meta">${positionLabel(items.length)}${key !== DELIVERY ? ` · В наличии: ${items.filter(pos => pos.quantity > 0).length}` : ""}</p>
         ${filter}
         <div class="product-list"><div class="product-surface">${rows || `<div class="empty">${filtered ? "Нет позиций в наличии" : "В этом разделе пока нет позиций"}</div>`}</div></div>`;
 }
