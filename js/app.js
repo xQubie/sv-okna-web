@@ -220,10 +220,11 @@ function rowHtml(key, pos, index) {
     const stock = pos.showQuantity
         ? `<span class="meter" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, pos.quantity * 10))}%"></span></span>${pos.quantity} шт.`
         : `<span class="socket" aria-hidden="true"></span>${inStock ? "В наличии" : "Нет в наличии"}`;
-    return `<article class="row${inStock ? "" : " unavailable"}"><div class="row-main"><h2 class="row-name">${escapeHtml(pos.name)}</h2><span class="row-stock ${inStock ? "in" : "out"}"><button class="info-btn position-info" type="button" data-position="${index}" aria-label="Описание позиции ${escapeHtml(pos.name)}" aria-haspopup="dialog">i</button>${stock}</span></div>
+    return `<article class="row${inStock ? "" : " unavailable"}"><div class="row-main"><h2 class="row-name">${escapeHtml(pos.name)}</h2><span class="row-stock ${inStock ? "in" : "out"}">${stock}</span></div>
         <div class="row-side"><div class="row-price">${formatPrice(pos.price)}</div><div class="row-links">
         ${pos.avito ? `<button type="button" class="market avito" data-act="copy" data-href="${escapeHtml(linkHref(pos.avito))}" aria-label="Скопировать ссылку Avito: ${escapeHtml(pos.name)}">Avito<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.2"/><path d="M7 2H3a1 1 0 0 0-1 1v4"/></svg></button>` : ""}
         ${pos.ozon ? `<button type="button" class="market ozon" data-act="open" data-href="${escapeHtml(linkHref(pos.ozon))}" aria-label="Открыть Ozon: ${escapeHtml(pos.name)}">Ozon<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 9 9 3M3 3h6v6"/></svg></button>` : ""}
+        <button class="info-btn position-info" type="button" data-position="${index}" aria-label="Описание позиции ${escapeHtml(pos.name)}" aria-haspopup="dialog">i</button>
         </div></div></article>`;
 }
 

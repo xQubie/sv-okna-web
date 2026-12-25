@@ -123,4 +123,4 @@ svg{display:block;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .row-stock .meter{min-width:22px;flex-shrink:1}
 .dlg-title{overflow-wrap:anywhere}
 @media(max-width:410px){.market svg{display:none}.row-stock{gap:6px;font-size:13px}.market{padding:0 8px}}
-@media(max-width:355px){.row:not(.delivery-row){display:grid;grid-template-columns:1fr auto}.row-main,.row-side{display:contents}.row-price{grid-row:1;grid-column:2}.row-stock,.row-links{grid-column:1/-1;margin-top:0}.row-links{justify-content:flex-start}}
+@media(max-width:355px){.row:not(.delivery-row){display:grid;grid-template-columns:1fr auto}.row-main,.row-side{display:contents}.row-price{grid-row:1;grid-column:2}.row-stock,.row-links{grid-column:1/-1;margin-top:0}.row-links{justify-content:flex-end}}
