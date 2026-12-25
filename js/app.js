@@ -20,6 +20,7 @@ const infoDlgScrim = document.getElementById("infoDlgScrim");
 
 let warehouse = { categories: [], titles: {}, infos: {}, positions: {} };
 let selectedKey = null;
+const stockFilters = new Set();
 let toastTimer = 0;
 let sliding = false;
 let loading = false;
@@ -64,6 +65,7 @@ function parseArray(arr, category) {
         price: Number(obj.price) || 0,
         ozon: obj.ozon || "",
         avito: obj.avito || "",
+        info: typeof obj.info === "string" ? obj.info.trim() : "",
         showQuantity: Object.prototype.hasOwnProperty.call(obj, "showQuantity")
             ? Boolean(obj.showQuantity)
             : defaultShow,
@@ -212,13 +214,13 @@ function showToast(text) {
     }, 1800);
 }
 
-function rowHtml(key, pos) {
+function rowHtml(key, pos, index) {
     if (key === DELIVERY) return `<article class="row delivery-row"><div class="row-name">${escapeHtml(pos.name)}</div></article>`;
     const inStock = pos.quantity > 0;
     const stock = pos.showQuantity
         ? `<span class="meter" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, pos.quantity * 10))}%"></span></span>${pos.quantity} шт.`
         : `<span class="socket" aria-hidden="true"></span>${inStock ? "В наличии" : "Нет в наличии"}`;
-    return `<article class="row${inStock ? "" : " unavailable"}"><div class="row-main"><h2 class="row-name">${escapeHtml(pos.name)}</h2><span class="row-stock ${inStock ? "in" : "out"}">${stock}</span></div>
+    return `<article class="row${inStock ? "" : " unavailable"}"><div class="row-main"><h2 class="row-name">${escapeHtml(pos.name)}</h2><span class="row-stock ${inStock ? "in" : "out"}"><button class="info-btn position-info" type="button" data-position="${index}" aria-label="Описание позиции ${escapeHtml(pos.name)}" aria-haspopup="dialog">i</button>${stock}</span></div>
         <div class="row-side"><div class="row-price">${formatPrice(pos.price)}</div><div class="row-links">
         ${pos.avito ? `<button type="button" class="market avito" data-act="copy" data-href="${escapeHtml(linkHref(pos.avito))}" aria-label="Скопировать ссылку Avito: ${escapeHtml(pos.name)}">Avito<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.2"/><path d="M7 2H3a1 1 0 0 0-1 1v4"/></svg></button>` : ""}
         ${pos.ozon ? `<button type="button" class="market ozon" data-act="open" data-href="${escapeHtml(linkHref(pos.ozon))}" aria-label="Открыть Ozon: ${escapeHtml(pos.name)}">Ozon<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 9 9 3M3 3h6v6"/></svg></button>` : ""}
@@ -256,11 +258,11 @@ function animateInfo(closing) {
 
 function openInfoDialog(source) {
     if (!selectedKey || !infoDlg.classList.contains("hidden")) return;
-    const info = warehouse.infos[selectedKey] || "";
-    if (!info.trim()) return;
+    const position = warehouse.positions[source.closest(".pane").dataset.key]?.[Number(source.dataset.position)];
+    if (!position) return;
     cancelRowEntrance();
-    infoDlgTitle.textContent = displayTitle(selectedKey);
-    infoDlgText.textContent = info;
+    infoDlgTitle.textContent = position.name;
+    infoDlgText.textContent = position.info || "Описание пока не добавлено";
     dialogReturnFocus = source;
     infoDlg.classList.remove("hidden");
     document.getElementById("chrome").inert = true;
@@ -287,12 +289,15 @@ async function closeInfoDialog() {
 
 function paneInnerHtml(key) {
     const items = warehouse.positions[key] || [];
-    const info = (warehouse.infos[key] || "").trim();
+    const filtered = key !== DELIVERY && stockFilters.has(key);
+    const rows = items.map((pos,index) => filtered && pos.quantity <= 0 ? "" : rowHtml(key,pos,index)).join("");
+    const filter = key === DELIVERY ? "" : `<label class="stock-filter"><input type="checkbox" ${filtered ? "checked" : ""}>Показывать только в наличии</label>`;
     const title = displayTitle(key);
     const offer = discount(title);
-    return `<div class="cat-head"><h1 class="cat-title">${escapeHtml(cleanTitle(title))}</h1>${offer ? `<span class="discount">${escapeHtml(offer)}</span>` : ''}${info ? '<button type="button" class="info-btn" aria-label="Информация о разделе">i</button>' : ''}</div>
+    return `<div class="cat-head"><h1 class="cat-title">${escapeHtml(cleanTitle(title))}</h1>${offer ? `<span class="discount">${escapeHtml(offer)}</span>` : ''}</div>
         <p class="cat-meta">${positionLabel(items.length)}${key !== DELIVERY ? ` · В наличии: ${items.filter(pos => pos.quantity > 0).length}` : ""}</p>
-        <div class="product-list"><div class="product-surface">${items.length ? items.map(pos => rowHtml(key,pos)).join("") : '<div class="empty">В этом разделе пока нет позиций</div>'}</div></div>`;
+        ${filter}
+        <div class="product-list"><div class="product-surface">${rows || `<div class="empty">${filtered ? "Нет позиций в наличии" : "В этом разделе пока нет позиций"}</div>`}</div></div>`;
 }
 function createPane(key) {
     const pane = document.createElement("div");
@@ -361,6 +366,16 @@ async function loadData(manual) {
         refreshBtn.classList.remove("spin");
     }
 }
+
+stageEl.addEventListener("change", event => {
+    if (!event.target.matches(".stock-filter input")) return;
+    const pane = event.target.closest(".pane");
+    const key = pane.dataset.key;
+    if (event.target.checked) stockFilters.add(key);
+    else stockFilters.delete(key);
+    cancelRowEntrance();
+    pane.querySelector(".product-list").replaceWith(createPane(key).querySelector(".product-list"));
+});
 
 stageEl.addEventListener("click", (event) => {
     const source = event.target.closest(".info-btn");
@@ -520,7 +535,7 @@ function bindStageSwipe() {
     stageEl.addEventListener("pointerdown", (event) => {
         if (sliding || loading || !infoDlg.classList.contains("hidden")) return;
         if (event.pointerType === "mouse" && event.button !== 0) return;
-        if (event.target.closest("a, .info-btn, button")) return;
+        if (event.target.closest("a, .info-btn, button, .stock-filter")) return;
         cancelRowEntrance();
         mode = "maybe";
         startX = lastX = event.clientX;
